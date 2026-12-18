@@ -16,6 +16,10 @@ on:
       tag:
         description: 'Tag to build, e.g. v1.0.0'
         required: true
+      publish:
+        description: 'Publish as a GitHub Release (off: only build a test APK)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -73,10 +77,23 @@ jobs:
         run: |
           npx expo prebuild --platform android --clean
           cd android
-          ./gradlew assembleRelease --no-daemon
+          # Smaller download: only real phone processors (64-bit and older 32-bit ARM),
+          # and native libraries stored compressed.
+          ./gradlew assembleRelease --no-daemon \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+            -Pexpo.useLegacyPackaging=true
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/UNO.apk"
 
+      - name: Keep the test APK
+        if: ${{ !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: UNO-test-apk
+          path: UNO.apk
+          retention-days: 7
+
       - name: Publish release
+        if: ${{ inputs.publish }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
