@@ -5,7 +5,7 @@ import { nextSeat } from './seating.ts';
 import { COLORS, type Card, type Color, type GameState } from './types.ts';
 
 export type BotAction =
-  | { type: 'play'; cardId: number; color?: Color; callLast: boolean }
+  | { type: 'play'; cardId: number; color?: Color; callLast: boolean; target?: number }
   | { type: 'draw' }
   | { type: 'take' }
   | { type: 'pass' };
@@ -36,9 +36,16 @@ export function botDecide(s: GameState, seat: number, rng: Rng = Math.random): B
 
   let best = options[0];
   let bestScore = -Infinity;
+  // Swap Hands is only worth it with someone who holds fewer cards.
+  const others = s.players.map((p, i) => ({ i, n: p.hand.length })).filter((o) => o.i !== seat);
+  const fewest = others.reduce((a, b) => (b.n < a.n ? b : a), others[0]);
   for (const card of options) {
     let score: number;
-    if (card.value === 'wild4') score = attack ? 60 : 1;
+    if (card.value === 'wild4' || card.value === 'wild6' || card.value === 'wild10') score = attack ? 60 : 1;
+    else if (card.value === 'swap') score = fewest && fewest.n < hand.length - 1 ? 55 : 0;
+    else if (card.value === 'discardAll') score = 12 + colorCount(card.color) * 6;
+    else if (card.value === 'skipAll') score = attack ? 45 : 12;
+    else if (card.value === 'blank') score = 3;
     else if (card.value === 'wild') score = attack ? 8 : 3;
     else if (card.value === 'shuffle') score = hand.length > 6 ? 40 : 2;
     else if (/^\d$/.test(card.value)) score = 10 + Number(card.value) / 2;
@@ -57,6 +64,7 @@ export function botDecide(s: GameState, seat: number, rng: Rng = Math.random): B
     cardId: best.id,
     color: best.color === 'wild' ? bestColor(rest, rng) : undefined,
     callLast: hand.length === 2 && rng() < CALL_LAST_CHANCE,
+    target: best.value === 'swap' ? fewest?.i : undefined,
   };
 }
 
@@ -73,7 +81,7 @@ export function runBotStep(s: GameState, seat: number, rng: Rng = Math.random): 
       const called = callLastCard(current, seat);
       if (called.ok) current = called.state;
     }
-    result = playCard(current, seat, action.cardId, action.color, rng);
+    result = playCard(current, seat, action.cardId, action.color, rng, { target: action.target });
     // Keep the "Last card!" call visible: playCard starts a fresh event list.
     if (result.ok && current !== s) result.state.events.unshift({ type: 'lastCall', seat });
   }

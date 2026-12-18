@@ -7,6 +7,7 @@ import { Avatar } from '@/components/avatar';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { APP_NAME, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { SPECIAL_CARDS } from '@/game/card-guide';
 import type { Room, RoomPlayer } from '@/lib/online';
 
 type Props = {
@@ -25,6 +26,9 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
   const isHost = room.host_id === userId;
   const enough = players.length >= MIN_TO_START;
   const s = room.settings;
+  const optionalOn = SPECIAL_CARDS.filter((c) =>
+    c.id === 'shuffle' ? s.shuffleHands : !!s.extras?.[c.id as keyof NonNullable<typeof s.extras>],
+  ).map((c) => c.name);
 
   async function start() {
     setStarting(true);
@@ -65,13 +69,13 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
             <Text style={styles.rule}>{s.startCards} cards each</Text>
             <Text style={styles.dot}>·</Text>
             <Text style={styles.rule}>First to empty their hand wins</Text>
-            {s.shuffleHands ? (
-              <>
-                <Text style={styles.dot}>·</Text>
-                <Text style={styles.rule}>Shuffle Hands on</Text>
-              </>
-            ) : null}
           </View>
+          {optionalOn.length > 0 ? (
+            <Text style={styles.optional}>Optional cards: {optionalOn.join(', ')}</Text>
+          ) : null}
+          {s.extras?.blank && s.blankRule ? (
+            <Text style={styles.optional}>Blank Wild rule: “{s.blankRule}”</Text>
+          ) : null}
 
           <View style={styles.listHead}>
             <Text style={styles.listTitle}>Players</Text>
@@ -184,6 +188,14 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
     fontSize: 13,
     color: Colors.textMuted,
+  },
+  optional: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.card.yellow,
+    textAlign: 'center',
+    marginTop: -Spacing.sm,
   },
   dot: {
     fontFamily: Fonts.body,

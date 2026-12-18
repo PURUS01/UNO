@@ -149,9 +149,9 @@ export default function CardGuideScreen() {
             </Section>
 
             <Section
-              title="Special card"
+              title="Optional cards"
               badge="Optional"
-              intro="Not part of the standard deck. Later, the host will be able to turn it on when creating a room."
+              intro="Not part of the standard deck. The host turns each one on when creating a room, and only those cards are added to that room's deck."
               delay={260}>
               {SPECIAL_CARDS.map((c) => (
                 <CardRow key={c.id} card={c} />

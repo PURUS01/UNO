@@ -3,7 +3,7 @@
  * changed. No React or device code here, so the same file can run on a server later.
  */
 import { buildDeck, decksFor, shuffle, type Rng } from './deck';
-import { canPutDown, cardPoints, drawPower, isNumber, isPowerCard, type PlayContext } from './rules';
+import { canPutDown, cardPoints, drawPower, isNumber, isPowerCard, isWildDraw, stackHint, type PlayContext } from './rules';
 import { nextSeat } from './seating';
 import type { Card, Color, GameEvent, GameState, NewPlayer, Result, Settings } from './types';
 
@@ -116,7 +116,7 @@ function dealRound(s: GameState, starter: number, rng: Rng) {
   const n = s.players.length;
   s.round++;
   s.starter = starter;
-  s.drawPile = shuffle(buildDeck(decksFor(n), s.settings.shuffleHands), rng);
+  s.drawPile = shuffle(buildDeck(decksFor(n), s.settings), rng);
   s.discard = [];
   for (const p of s.players) {
     p.hand = [];
@@ -190,6 +190,8 @@ type PlayOptions = {
    * until the whole selection is down.
    */
   more?: boolean;
+  /** Wild Swap Hands: the seat to swap hands with. */
+  target?: number;
 };
 
 export function playCard(
@@ -207,11 +209,10 @@ export function playCard(
   if (!card) return fail('That card is not in your hand.');
   if (!allowed(state, card, player.hand)) {
     if (facingDraw(state)) {
-      const options = (state.pendingMin ?? 0) >= 4 ? 'a +4' : 'a +2 or +4';
-      return fail(`Take the ${state.pendingDraw} cards, or play ${options} to pass them on.`);
+      return fail(`Take the ${state.pendingDraw} cards, or play ${stackHint(state.pendingMin ?? 0)} to pass them on.`);
     }
-    if (card.value === 'wild4' && state.phase !== 'played') {
-      return fail('Wild Draw Four only works when you have no card of the current color.');
+    if (isWildDraw(card.value) && state.phase !== 'played') {
+      return fail('Wild draw cards only work when you have no card of the current color.');
     }
     if (state.phase === 'played') {
       if (state.turnValue && isPowerCard(state.turnValue)) {
@@ -222,6 +223,12 @@ export function playCard(
     return fail('That card does not match.');
   }
   if (card.color === 'wild' && !chosenColor) return fail('Choose a color.');
+  if (card.value === 'swap') {
+    const t = opts.target;
+    if (t === undefined || !Number.isInteger(t) || t === seat || t < 0 || t >= state.players.length) {
+      return fail('Choose a player to swap hands with.');
+    }
+  }
 
   const s = begin(state);
   const n = s.players.length;
@@ -231,12 +238,9 @@ export function playCard(
   s.color = card.color === 'wild' ? chosenColor! : card.color;
   emit(s, { type: 'play', seat, card, color: s.color });
 
-  // Down to one card: the player is UNO automatically (no call needed, no penalty).
-  // Announced once the whole selection is down.
-  if (!opts.more) {
-    if (p.hand.length === 1) emit(s, { type: 'lastCall', seat });
-    p.calledLast = false;
-  }
+  if (!opts.more) p.calledLast = false;
+  /** Shuffle Hands and Swap Hands move cards between players. */
+  let handsMoved = false;
 
   // Several cards can be put down in one turn, so their effects build up.
   const firstCard = state.phase !== 'played';
@@ -252,6 +256,32 @@ export function playCard(
     case 'skip':
       skipOneMore();
       break;
+    case 'skipAll':
+      // Everyone else is skipped: after Pass the turn comes back to this player.
+      while (steps < n) skipOneMore();
+      break;
+    case 'discardAll': {
+      // Every other card of this color goes down too, under the Discard All card.
+      const same = p.hand.filter((c) => c.color === card.color);
+      if (same.length > 0) {
+        p.hand = p.hand.filter((c) => c.color !== card.color);
+        s.discard.splice(s.discard.length - 1, 0, ...same);
+      }
+      emit(s, { type: 'discardAll', seat, count: same.length, color: card.color as Color });
+      break;
+    }
+    case 'blank':
+      emit(s, { type: 'blank', seat, rule: s.settings.blankRule ?? '' });
+      break;
+    case 'swap': {
+      const target = opts.target!;
+      const mine = p.hand;
+      p.hand = s.players[target].hand;
+      s.players[target].hand = mine;
+      handsMoved = true;
+      emit(s, { type: 'swapHands', seat, target });
+      break;
+    }
     case 'reverse':
       s.dir = s.dir === 1 ? -1 : 1;
       emit(s, { type: 'reverse', dir: s.dir });
@@ -259,7 +289,9 @@ export function playCard(
       if (n === 2) skipOneMore();
       break;
     case 'draw2':
-    case 'wild4': {
+    case 'wild4':
+    case 'wild6':
+    case 'wild10': {
       // Nothing is drawn yet: the cards wait and add up (+2 +2 = 4, +2 +4 = 6). They go to
       // the next player when this turn ends, who takes them or stacks a draw card.
       const power = drawPower(card.value);
@@ -281,8 +313,21 @@ export function playCard(
           to = nextSeat(to, s.dir, n);
         }
         emit(s, { type: 'shuffleHands' });
+        handsMoved = true;
       }
       break;
+  }
+
+  // Down to one card: that player is UNO automatically (no call needed, no penalty).
+  // Announced once the whole selection is down; after a hand swap or shuffle, for anyone.
+  if (!opts.more) {
+    if (handsMoved) {
+      s.players.forEach((pl, i) => {
+        if (pl.hand.length === 1) emit(s, { type: 'lastCall', seat: i });
+      });
+    } else if (p.hand.length === 1) {
+      emit(s, { type: 'lastCall', seat });
+    }
   }
 
   if (p.hand.length === 0) {
@@ -307,13 +352,14 @@ export function playCards(
   cardIds: number[],
   chosenColor?: Color,
   rng: Rng = Math.random,
+  target?: number,
 ): Result {
   if (cardIds.length === 0) return fail('Choose a card to play.');
   if (new Set(cardIds).size !== cardIds.length) return fail('Each card can only be chosen once.');
   let s = state;
   const events: GameEvent[] = [];
   for (let i = 0; i < cardIds.length; i++) {
-    const r = playCard(s, seat, cardIds[i], chosenColor, rng, { more: i < cardIds.length - 1 });
+    const r = playCard(s, seat, cardIds[i], chosenColor, rng, { more: i < cardIds.length - 1, target });
     if (!r.ok) return r;
     s = r.state;
     events.push(...s.events);
@@ -327,7 +373,9 @@ export function drawCard(state: GameState, seat: number, rng: Rng = Math.random)
   if (err) return fail(err);
   if (state.phase === 'drawn') return fail('You can only draw one card. Play a matching card or pass.');
   if (state.phase === 'played') return fail('You already played a card. Tap Pass to end your turn.');
-  if (facingDraw(state)) return fail(`Take the ${state.pendingDraw} cards, or stack a draw card.`);
+  if (facingDraw(state)) {
+    return fail(`Take the ${state.pendingDraw} cards, or play ${stackHint(state.pendingMin ?? 0)}.`);
+  }
 
   // One draw per turn. The turn does not end: the player may then play any
   // matching card from their hand, or pass.

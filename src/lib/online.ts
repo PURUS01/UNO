@@ -68,8 +68,8 @@ export type HandRow = {
 };
 
 export type GameAction =
-  | { type: 'play'; cardId: number; color?: Color }
-  | { type: 'playMany'; cardIds: number[]; color?: Color }
+  | { type: 'play'; cardId: number; color?: Color; target?: number }
+  | { type: 'playMany'; cardIds: number[]; color?: Color; target?: number }
   | { type: 'draw' }
   | { type: 'take' }
   | { type: 'pass' }

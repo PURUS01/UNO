@@ -7,7 +7,13 @@ export type Color = (typeof COLORS)[number];
 export type CardValue =
   | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
   | 'skip' | 'reverse' | 'draw2'
-  | 'wild' | 'wild4' | 'shuffle';
+  | 'wild' | 'wild4' | 'shuffle'
+  // Optional cards, only in the deck when the host turns them on:
+  | 'skipAll' | 'discardAll' | 'blank' | 'wild6' | 'wild10' | 'swap';
+
+/** Optional cards the host can add to a room's deck (Shuffle Hands has its own setting). */
+export const EXTRA_CARDS = ['skipAll', 'discardAll', 'blank', 'wild6', 'wild10', 'swap'] as const;
+export type ExtraCard = (typeof EXTRA_CARDS)[number];
 
 export type Card = {
   id: number;
@@ -34,6 +40,10 @@ export type Settings = {
   targetScore: number;
   /** Adds one Wild Shuffle Hands card per deck. */
   shuffleHands: boolean;
+  /** Optional cards turned on for this room. Missing means off. */
+  extras?: Partial<Record<ExtraCard, boolean>>;
+  /** The host's own rule shown when a Blank Wild is played. */
+  blankRule?: string;
 };
 
 /**
@@ -56,6 +66,11 @@ export type GameEvent =
   | { type: 'skip'; seat: number }
   /** A +2/+4 was put down; `total` cards are now waiting for the next player. */
   | { type: 'stack'; seat: number; total: number }
+  /** Discard All: `count` more cards of `color` went down with it. */
+  | { type: 'discardAll'; seat: number; count: number; color: Color }
+  | { type: 'swapHands'; seat: number; target: number }
+  /** Blank Wild played: everyone sees the host's rule. */
+  | { type: 'blank'; seat: number; rule: string }
   | { type: 'reverse'; dir: Direction }
   | { type: 'shuffleHands' }
   | { type: 'lastCall'; seat: number }

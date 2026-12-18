@@ -11,7 +11,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import type { SeatPlayer } from '@/components/table/player-seat';
 import { RoundTable } from '@/components/table/round-table';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
-import { canPutDown, cardLabel, isPowerCard, sameKind } from '@/game/rules';
+import { canPutDown, cardLabel, isPowerCard, sameKind, stackHint as stackHintFor } from '@/game/rules';
 import { nextSeat, relativeSeat } from '@/game/seating';
 import { COLORS, type Card, type Color } from '@/game/types';
 import type { GameAction, HandRow } from '@/lib/online';
@@ -19,6 +19,8 @@ import type { LiveGame } from '@/lib/use-room';
 
 const TURN_MS = 15000;
 const BUBBLE_MS = 1700;
+/** The Blank Wild rule stays up longer so everyone can read it. */
+const BLANK_RULE_MS = 4500;
 const VALUE_ORDER = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'reverse', 'draw2', 'wild', 'wild4', 'shuffle'];
 const COLOR_ORDER = [...COLORS, 'wild'];
 
@@ -42,6 +44,8 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   const [fadedEventId, setFadedEventId] = useState(-1);
   /** Turn in which this player chose "Use power card" when +2/+4 cards were passed to them. */
   const [stackTurnId, setStackTurnId] = useState(-1);
+  /** Wild Swap Hands: color chosen, now waiting for the player to swap with. */
+  const [swapColor, setSwapColor] = useState<Color | null>(null);
   /** Cards picked to put down together (in order); only valid during the turn they were picked. */
   const [selection, setSelection] = useState<{ turnId: number; ids: number[] }>({ turnId: -1, ids: [] });
 
@@ -67,7 +71,7 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   };
   // +2/+4 cards were passed to whoever has the turn: they take them or stack.
   const facingCards = live && s.phase === 'turn' && pendingDraw > 0;
-  const stackHint = (s.pendingMin ?? 0) >= 4 ? 'a +4' : 'a +2 or +4';
+  const stackHint = stackHintFor(s.pendingMin ?? 0);
   const playable = new Set<number>();
   if (myTurn && !busy) {
     // After drawing: any matching card. After playing: more cards of the same kind.
@@ -136,9 +140,10 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   /* ---------- hide event effects and errors after a moment ---------- */
   useEffect(() => {
     const id = s.eventId;
-    const t = setTimeout(() => setFadedEventId(id), BUBBLE_MS);
+    const ms = s.events.some((e) => e.type === 'blank') ? BLANK_RULE_MS : BUBBLE_MS;
+    const t = setTimeout(() => setFadedEventId(id), ms);
     return () => clearTimeout(t);
-  }, [s.eventId]);
+  }, [s.eventId, s.events]);
 
   useEffect(() => {
     if (!error) return;
@@ -168,6 +173,22 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
       }
       if (e.type === 'skip') skipped = e.seat;
       if (e.type === 'shuffleHands') message = 'Hands shuffled!';
+      if (e.type === 'discardAll') {
+        bubbles[e.seat] = 'ALL!';
+        const who = e.seat === mySeat ? 'You' : s.players[e.seat]?.name;
+        message = `${who} put down every ${e.color} card!`;
+      }
+      if (e.type === 'swapHands') {
+        const a = e.seat === mySeat ? 'You' : s.players[e.seat]?.name;
+        const b = e.target === mySeat ? 'you' : s.players[e.target]?.name;
+        bubbles[e.seat] = '⇆';
+        bubbles[e.target] = '⇆';
+        message = `${a} swapped hands with ${b}!`;
+      }
+      if (e.type === 'blank') {
+        bubbles[e.seat] = '?';
+        message = `Blank Wild rule: ${e.rule || 'no rule set'}`;
+      }
       if (e.type === 'roundStart') message = 'Cards dealt. First to empty their hand wins!';
       if (e.type === 'stack') bubbles[e.seat] = `+${e.total}`;
       if (e.type === 'draw' && e.reason === 'stack') {
@@ -200,10 +221,10 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   function clearSelection() {
     setSelection({ turnId: -1, ids: [] });
   }
-  async function playSelected(color?: Color) {
+  async function playSelected(color?: Color, target?: number) {
     const ids = selected;
     clearSelection();
-    await act({ type: 'playMany', cardIds: ids, color });
+    await act({ type: 'playMany', cardIds: ids, color, target });
   }
   function onPlaySelected() {
     // A Wild in the selection needs a color first (the same color is used for every Wild).
@@ -212,7 +233,9 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
     else playSelected();
   }
   function onPickColor(color: Color) {
-    if (picking) playSelected(color);
+    // Swap Hands also needs a player, chosen next.
+    if (picking?.value === 'swap') setSwapColor(color);
+    else if (picking) playSelected(color);
     setPicking(null);
   }
 
@@ -368,7 +391,37 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
       <ColorPicker visible={picking !== null} onPick={onPickColor} onCancel={() => setPicking(null)} />
 
       <GameModal
-        visible={facingMe && !choosingStack && !leaving && picking === null}
+        visible={swapColor !== null}
+        title="Swap hands with…"
+        message="Choose the player whose hand you want. You get all their cards and they get yours."
+        onRequestClose={() => setSwapColor(null)}>
+        <View style={styles.swapList}>
+          {s.players.map((p, i) =>
+            i === mySeat ? null : (
+              <Pressable
+                key={p.id}
+                onPress={() => {
+                  const color = swapColor;
+                  setSwapColor(null);
+                  if (color) playSelected(color, i);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Swap hands with ${p.name}`}
+                style={({ pressed }) => [styles.swapRow, pressed && styles.swapRowPressed]}>
+                <View style={[styles.standDot, { backgroundColor: p.avatarColor }]} />
+                <Text style={styles.standName} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                {p.cardCount === 1 ? <Text style={styles.swapUno}>UNO!</Text> : null}
+              </Pressable>
+            ),
+          )}
+        </View>
+        <PrimaryButton title="Cancel" variant="ghost" onPress={() => setSwapColor(null)} />
+      </GameModal>
+
+      <GameModal
+        visible={facingMe && !choosingStack && !leaving && picking === null && swapColor === null}
         title={`+${pendingDraw} for you!`}
         message={`${passer ?? 'The last player'} passed you ${pendingDraw} cards. Take them, or use a power card to pass them on.`}
         onRequestClose={() => {}}>
@@ -581,6 +634,28 @@ const styles = StyleSheet.create({
   hand: {
     paddingBottom: Spacing.sm,
     marginTop: Spacing.xs,
+  },
+  swapList: {
+    gap: 8,
+  },
+  swapRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.line,
+  },
+  swapRowPressed: {
+    backgroundColor: Colors.surfaceStrong,
+  },
+  swapUno: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 12,
+    color: Colors.card.red,
   },
   standings: {
     gap: 6,

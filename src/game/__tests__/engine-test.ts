@@ -418,11 +418,99 @@ describe('turn rules', () => {
   });
 });
 
+describe('optional cards', () => {
+  const ALL_ON = { skipAll: true, discardAll: true, blank: true, wild6: true, wild10: true, swap: true };
+
+  it('are only in the deck when turned on', () => {
+    expect(buildDeck(1, { shuffleHands: false })).toHaveLength(108);
+    const deck = buildDeck(1, { shuffleHands: true, extras: ALL_ON });
+    const count = (v: string) => deck.filter((c) => c.value === v).length;
+    expect(count('skipAll')).toBe(4);
+    expect(count('discardAll')).toBe(4);
+    expect(count('blank')).toBe(2);
+    expect(count('wild6')).toBe(2);
+    expect(count('wild10')).toBe(1);
+    expect(count('swap')).toBe(2);
+    expect(count('shuffle')).toBe(1);
+    expect(deck).toHaveLength(108 + 4 + 4 + 2 + 2 + 1 + 2 + 1);
+    expect(buildDeck(1, { shuffleHands: false, extras: { wild6: true } }).filter((c) => c.value === 'wild6')).toHaveLength(2);
+  });
+
+  it('Skip Everyone brings the turn back to you', () => {
+    const s = setup([[card('red', 'skipAll'), card('red', '1')], [card('green', '1')], [card('blue', '1')], [card('yellow', '1')]], card('red', '5'));
+    const r = playAndPass(s, 0, s.players[0].hand[0].id);
+    expect(r.ok && r.state.turn).toBe(0);
+  });
+
+  it('Discard All puts down every card of its color', () => {
+    const s = setup(
+      [[card('blue', 'discardAll'), card('blue', '1'), card('blue', '7'), card('red', '3')], [card('green', '1')]],
+      card('blue', '5'),
+    );
+    const r = playCard(s, 0, s.players[0].hand[0].id);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.players[0].hand.map((c) => c.value)).toEqual(['3']);
+    expect(topCard(r.state).value).toBe('discardAll');
+    expect(r.state.events.some((e) => e.type === 'discardAll' && e.count === 2)).toBe(true);
+    expect(r.state.events.some((e) => e.type === 'lastCall' && e.seat === 0)).toBe(true);
+  });
+
+  it('Discard All can win the game', () => {
+    const s = setup([[card('blue', 'discardAll'), card('blue', '1')], [card('green', '1')]], card('blue', '5'));
+    const r = playCard(s, 0, s.players[0].hand[0].id);
+    expect(r.ok && r.state.phase).toBe('gameOver');
+  });
+
+  it("Blank Wild shows the host's rule", () => {
+    const s = setup([[card('wild', 'blank'), card('red', '1')], [card('green', '1')]], card('red', '5'));
+    s.settings.blankRule = 'Everyone draws 1 card';
+    const r = playCard(s, 0, s.players[0].hand[0].id, 'green');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.color).toBe('green');
+    expect(r.state.events.some((e) => e.type === 'blank' && e.rule === 'Everyone draws 1 card')).toBe(true);
+  });
+
+  it('+6 and +10 stack only with the same or a bigger draw card', () => {
+    const s = setup(
+      [[card('wild', 'wild6'), card('red', '1')], [card('wild', 'wild4'), card('wild', 'wild10'), card('blue', '1')], [card('green', '1')]],
+      card('blue', '5'),
+    );
+    const r = playAndPass(s, 0, s.players[0].hand[0].id, 'yellow');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.pendingDraw).toBe(6);
+    // A +4 is smaller than +6, so only the +10 can be stacked.
+    expect(playableCards(r.state, 1).map((c) => c.value)).toEqual(['wild10']);
+    const stacked = playAndPass(r.state, 1, r.state.players[1].hand[1].id, 'red');
+    if (!stacked.ok) throw new Error(stacked.error);
+    expect(stacked.state.pendingDraw).toBe(16);
+    expect(stacked.state.turn).toBe(2);
+  });
+
+  it('Swap Hands needs a player and swaps whole hands', () => {
+    const s = setup(
+      [[card('wild', 'swap'), card('red', '1'), card('red', '2'), card('red', '3')], [card('green', '1')], [card('blue', '1'), card('blue', '2')]],
+      card('red', '5'),
+    );
+    const id = s.players[0].hand[0].id;
+    expect(playCard(s, 0, id, 'green').ok).toBe(false);
+    expect(playCard(s, 0, id, 'green', undefined, { target: 0 }).ok).toBe(false);
+    const r = playCard(s, 0, id, 'green', undefined, { target: 1 });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.players[0].hand.map((c) => c.value)).toEqual(['1']);
+    expect(r.state.players[1].hand).toHaveLength(3);
+    expect(r.state.events.some((e) => e.type === 'swapHands' && e.target === 1)).toBe(true);
+    // Swapping left this player with one card: UNO.
+    expect(r.state.events.some((e) => e.type === 'lastCall' && e.seat === 0)).toBe(true);
+  });
+});
+
 describe('full games with bots', () => {
   it.each([2, 3, 4, 6, 7, 10])('%i players: cards are never lost and rounds finish', (n) => {
     for (let game = 0; game < 15; game++) {
       const rng = seeded(n * 100 + game);
-      let s = createGame(players(n), { startCards: 7, targetScore: 500, shuffleHands: game % 2 === 0 }, rng);
+      // Every third game also turns on all the optional cards.
+      const extras = game % 3 === 0 ? { skipAll: true, discardAll: true, blank: true, wild6: true, wild10: true, swap: true } : {};
+      let s = createGame(players(n), { startCards: 7, targetScore: 500, shuffleHands: game % 2 === 0, extras }, rng);
       const total = totalCards(s);
       let steps = 0;
       while (isLive(s)) {

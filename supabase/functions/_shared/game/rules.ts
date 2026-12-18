@@ -5,13 +5,19 @@ export function isNumber(card: Card): boolean {
   return /^\d$/.test(card.value);
 }
 
+/** Wild draw cards: +4, and the optional +6 and +10. */
+export function isWildDraw(value: CardValue): boolean {
+  return value === 'wild4' || value === 'wild6' || value === 'wild10';
+}
+
 /**
- * Wild and Shuffle Hands always fit. Wild Draw Four only fits when the hand has no card
- * of the current color. Everything else matches by color or by number/symbol.
+ * Wild, Shuffle Hands, Blank Wild and Swap Hands always fit. Wild draw cards (+4, +6, +10)
+ * only fit when the hand has no card of the current color. Everything else matches by
+ * color or by number/symbol.
  */
 export function canPlay(card: Card, hand: Card[], color: Color, top: Card): boolean {
-  if (card.value === 'wild' || card.value === 'shuffle') return true;
-  if (card.value === 'wild4') return !hand.some((c) => c.color === color);
+  if (card.color === 'wild' && !isWildDraw(card.value)) return true;
+  if (isWildDraw(card.value)) return !hand.some((c) => c.color === color);
   return card.color === color || card.value === top.value;
 }
 
@@ -20,7 +26,7 @@ export function canPlay(card: Card, hand: Card[], color: Color, top: Card): bool
  * +2 and +4 count as one kind, so they can be combined and their draws add up.
  */
 export function sameKind(a: Card['value'], b: Card['value']): boolean {
-  const isDraw = (v: Card['value']) => v === 'draw2' || v === 'wild4';
+  const isDraw = (v: Card['value']) => drawPower(v) > 0;
   return a === b || (isDraw(a) && isDraw(b));
 }
 
@@ -29,9 +35,19 @@ export function isPowerCard(value: CardValue): boolean {
   return !/^\d$/.test(value);
 }
 
-/** How many cards a draw card gives: 2 for +2, 4 for +4, 0 for anything else. */
+const DRAW_POWER: Partial<Record<CardValue, number>> = { draw2: 2, wild4: 4, wild6: 6, wild10: 10 };
+
+/** How many cards a draw card gives (+2, +4, +6, +10), or 0 for anything else. */
 export function drawPower(value: CardValue): number {
-  return value === 'draw2' ? 2 : value === 'wild4' ? 4 : 0;
+  return DRAW_POWER[value] ?? 0;
+}
+
+/** Which draw cards may be stacked on waiting cards, e.g. "a +4 or bigger". */
+export function stackHint(min: number): string {
+  if (min >= 10) return 'a +10';
+  if (min >= 6) return 'a +6 or +10';
+  if (min >= 4) return 'a +4 or bigger';
+  return 'a +2 or bigger';
 }
 
 /** What the table looks like when deciding whether a card can be put down. */
@@ -57,7 +73,7 @@ export function canPutDown(card: Card, hand: Card[], ctx: PlayContext): boolean 
   if (ctx.phase === 'turn' && ctx.pendingDraw > 0) return power > 0 && power >= ctx.pendingMin;
   if (ctx.phase !== 'played') return canPlay(card, hand, ctx.color, ctx.top);
   if (ctx.turnValue === null || isPowerCard(ctx.turnValue) || !sameKind(card.value, ctx.turnValue)) return false;
-  return card.value !== 'wild4' || ctx.pendingDraw > 0 || canPlay(card, hand, ctx.color, ctx.top);
+  return !isWildDraw(card.value) || ctx.pendingDraw > 0 || canPlay(card, hand, ctx.color, ctx.top);
 }
 
 export function cardPoints(card: Card): number {
@@ -74,6 +90,12 @@ const LABELS: Partial<Record<Card['value'], string>> = {
   wild: 'W',
   wild4: '+4',
   shuffle: '↻',
+  skipAll: '⊘⊘',
+  discardAll: 'ALL',
+  blank: '?',
+  wild6: '+6',
+  wild10: '+10',
+  swap: '⇆',
 };
 
 /** Text printed on the card face. */
@@ -88,6 +110,12 @@ const NAMES: Partial<Record<Card['value'], string>> = {
   wild: 'Wild',
   wild4: 'Wild Draw Four',
   shuffle: 'Wild Shuffle Hands',
+  skipAll: 'Skip Everyone',
+  discardAll: 'Discard All',
+  blank: 'Blank Wild',
+  wild6: 'Wild Draw Six',
+  wild10: 'Wild Draw Ten',
+  swap: 'Wild Swap Hands',
 };
 
 export function cardName(card: Card): string {

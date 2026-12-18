@@ -88,19 +88,88 @@ export const WILD_CARDS: GuideCard[] = [
 ];
 
 /**
- * Not in the standard deck. The host will be able to turn these on in room settings later.
- * Wild Draw Four is the biggest draw card; no +6 or +10.
+ * Optional cards: not in the standard deck. The host turns each one on when creating a
+ * room, and only cards that are on are shuffled into that room's deck.
+ * Each id matches the card value used by the game (and the room setting).
  */
-export const SPECIAL_CARDS: GuideCard[] = [
+export const SPECIAL_CARDS: (GuideCard & { short: string })[] = [
   {
     id: 'shuffle',
     name: 'Wild Shuffle Hands',
     label: '↻',
     color: 'wild',
-    count: '—',
+    count: '1 per deck',
+    short: 'Collects every hand and deals them out again.',
     effect:
       "Collect every player's hand, shuffle them together and deal them out evenly, starting with the next player. Then choose the color.",
     tip: 'Great when someone is about to win.',
+    points: 40,
+  },
+  {
+    id: 'skipAll',
+    name: 'Skip Everyone',
+    label: '⊘⊘',
+    color: 'blue',
+    count: '4 per deck (1 per color)',
+    short: 'Skips everyone else, so you play again.',
+    effect: 'Every other player is skipped. After you tap Pass, it is your turn again.',
+    points: 30,
+  },
+  {
+    id: 'discardAll',
+    name: 'Discard All',
+    label: 'ALL',
+    color: 'red',
+    count: '4 per deck (1 per color)',
+    short: 'Puts down all your cards of its color at once.',
+    effect: 'Play it and every other card of the same color in your hand goes down with it.',
+    tip: 'Can empty half your hand in one move, or even win.',
+    points: 30,
+  },
+  {
+    id: 'blank',
+    name: 'Blank Wild',
+    label: '?',
+    color: 'wild',
+    count: '2 per deck',
+    short: 'Shows the custom rule the host wrote.',
+    effect:
+      'Choose the next color. The rule the host wrote when creating the room is shown to everyone, for example "Everyone draws 1 card". Players follow it themselves.',
+    points: 40,
+  },
+  {
+    id: 'wild6',
+    name: 'Wild Draw Six',
+    label: '+6',
+    color: 'wild',
+    count: '2 per deck',
+    short: 'Next player takes 6, or stacks a +6 or +10.',
+    effect:
+      'Choose the next color. When your turn ends, the next player must take 6 cards, or stack a +6 or +10 to pass the total on.',
+    tip: 'Only a +6 or +10 can go on a +6.',
+    points: 50,
+  },
+  {
+    id: 'wild10',
+    name: 'Wild Draw Ten',
+    label: '+10',
+    color: 'wild',
+    count: '1 per deck',
+    short: 'Next player takes 10, or stacks another +10.',
+    effect:
+      'Choose the next color. When your turn ends, the next player must take 10 cards, or stack another +10 to pass the total on.',
+    tip: 'The biggest draw card. Only a +10 can go on a +10.',
+    points: 50,
+  },
+  {
+    id: 'swap',
+    name: 'Wild Swap Hands',
+    label: '⇆',
+    color: 'wild',
+    count: '2 per deck',
+    short: 'Swap your whole hand with a player you choose.',
+    effect: 'Choose the next color, then choose a player. You swap your whole hand with theirs.',
+    tip: 'Swap with someone you think has fewer cards.',
     points: 40,
   },
 ];

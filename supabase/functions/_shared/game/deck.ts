@@ -1,5 +1,5 @@
 // Generated from src/game/deck.ts by scripts/sync-engine.mjs. Do not edit.
-import { COLORS, type Card, type CardValue } from './types.ts';
+import { COLORS, type Card, type CardValue, type Settings } from './types.ts';
 
 export type Rng = () => number;
 
@@ -14,8 +14,19 @@ export function decksFor(playerCount: number): number {
   return playerCount > 6 ? 2 : 1;
 }
 
-/** 108 cards per deck, plus one Wild Shuffle Hands per deck when enabled. */
-export function buildDeck(decks: number, shuffleHands: boolean): Card[] {
+type DeckOptions = Pick<Settings, 'shuffleHands' | 'extras'>;
+
+/** How many of each optional card one deck gets when turned on. */
+const EXTRA_COUNTS = { skipAll: 1, discardAll: 1, blank: 2, wild6: 2, wild10: 1, swap: 2 } as const;
+
+/**
+ * 108 cards per deck, plus the optional cards turned on for the room: one Wild Shuffle
+ * Hands, one Skip Everyone and one Discard All per color, two Blank Wild, two +6, one +10
+ * and two Swap Hands per deck.
+ */
+export function buildDeck(decks: number, options: boolean | DeckOptions): Card[] {
+  const opts: DeckOptions = typeof options === 'boolean' ? { shuffleHands: options } : options;
+  const on = opts.extras ?? {};
   const cards: Card[] = [];
   let id = 0;
   for (let d = 0; d < decks; d++) {
@@ -28,7 +39,17 @@ export function buildDeck(decks: number, shuffleHands: boolean): Card[] {
     for (let i = 0; i < 4; i++) {
       cards.push({ id: id++, color: 'wild', value: 'wild' }, { id: id++, color: 'wild', value: 'wild4' });
     }
-    if (shuffleHands) cards.push({ id: id++, color: 'wild', value: 'shuffle' });
+    if (opts.shuffleHands) cards.push({ id: id++, color: 'wild', value: 'shuffle' });
+    for (const value of ['skipAll', 'discardAll'] as const) {
+      if (!on[value]) continue;
+      for (const color of COLORS) {
+        for (let i = 0; i < EXTRA_COUNTS[value]; i++) cards.push({ id: id++, color, value });
+      }
+    }
+    for (const value of ['blank', 'wild6', 'wild10', 'swap'] as const) {
+      if (!on[value]) continue;
+      for (let i = 0; i < EXTRA_COUNTS[value]; i++) cards.push({ id: id++, color: 'wild', value });
+    }
   }
   return cards;
 }

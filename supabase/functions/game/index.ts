@@ -17,7 +17,7 @@ import {
   timeout,
   topCard,
 } from '../_shared/game/engine.ts';
-import { COLORS, type Color, type GameEvent, type GameState, type Result, type Settings } from '../_shared/game/types.ts';
+import { COLORS, EXTRA_CARDS, type Color, type ExtraCard, type GameEvent, type GameState, type Result, type Settings } from '../_shared/game/types.ts';
 
 const TURN_MS = 15_000;
 /** How long a computer-played seat waits before moving, so everyone sees the turn go round. */
@@ -72,7 +72,10 @@ function cleanSettings(v: any): Settings {
   }
   const startCards = n;
   const targetScore = [200, 300, 500].includes(v?.targetScore) ? v.targetScore : 500;
-  return { startCards, targetScore, shuffleHands: v?.shuffleHands === true };
+  const extras = Object.fromEntries(EXTRA_CARDS.map((id) => [id, v?.extras?.[id] === true])) as Record<ExtraCard, boolean>;
+  const rule = typeof v?.blankRule === 'string' ? v.blankRule.trim().slice(0, 60) : '';
+  const blankRule = extras.blank ? rule || 'Everyone draws 1 card' : '';
+  return { startCards, targetScore, shuffleHands: v?.shuffleHands === true, extras, blankRule };
 }
 
 /* ---------------------------------------------------------------- game storage */
@@ -294,13 +297,15 @@ async function act(uid: string, body: any) {
     switch (type) {
       case 'play': {
         const color = COLORS.includes(body.color) ? (body.color as Color) : undefined;
-        result = playCard(s, seat, Number(body.cardId), color);
+        const target = body.target === undefined ? undefined : Number(body.target);
+        result = playCard(s, seat, Number(body.cardId), color, Math.random, { target });
         break;
       }
       case 'playMany': {
         const color = COLORS.includes(body.color) ? (body.color as Color) : undefined;
         const ids = Array.isArray(body.cardIds) ? body.cardIds.slice(0, 30).map(Number) : [];
-        result = playCards(s, seat, ids, color);
+        const target = body.target === undefined ? undefined : Number(body.target);
+        result = playCards(s, seat, ids, color, Math.random, target);
         break;
       }
       case 'draw':

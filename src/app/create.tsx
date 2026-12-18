@@ -1,22 +1,26 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Label, NumberStepperField, Panel, Stepper } from '@/components/form-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenBackground } from '@/components/screen-background';
+import { OptionalCards } from '@/components/room/optional-cards';
 import { ScreenHeader } from '@/components/screen-header';
 import { Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { decksFor, MAX_START_CARDS, MIN_START_CARDS } from '@/game/deck';
 import { MAX_PLAYERS, MIN_PLAYERS } from '@/game/seating';
+import { EXTRA_CARDS, type ExtraCard } from '@/game/types';
 import { createRoom } from '@/lib/online';
 
 export default function CreateRoomScreen() {
   const router = useRouter();
   const [maxPlayers, setMaxPlayers] = useState(4);
   const [cardsText, setCardsText] = useState('7');
-  const [shuffleHands, setShuffleHands] = useState(false);
+  /** Optional cards that are on, by id (shuffle plus the extra cards). */
+  const [optional, setOptional] = useState<Record<string, boolean>>({});
+  const [blankRule, setBlankRule] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +36,14 @@ export default function CreateRoomScreen() {
     setError(null);
     try {
       // The first player to empty their hand wins; targetScore is no longer used.
-      const { code } = await createRoom(maxPlayers, { startCards: cards, targetScore: 500, shuffleHands });
+      const extras = Object.fromEntries(EXTRA_CARDS.map((id) => [id, !!optional[id]])) as Record<ExtraCard, boolean>;
+      const { code } = await createRoom(maxPlayers, {
+        startCards: cards,
+        targetScore: 500,
+        shuffleHands: !!optional.shuffle,
+        extras,
+        blankRule: blankRule.trim(),
+      });
       router.replace({ pathname: '/room/[code]', params: { code } });
     } catch (e) {
       setError((e as Error).message);
@@ -45,7 +56,8 @@ export default function CreateRoomScreen() {
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
         <ScreenHeader title="Create room" subtitle="Friends join with a 4-letter code" />
 
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <KeyboardAvoidingView behavior="padding" style={styles.safe}>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.column}>
             <Panel row>
               <Label help={decksFor(maxPlayers) > 1 ? '7 or more players use two decks.' : 'Including you.'}>
@@ -69,18 +81,15 @@ export default function CreateRoomScreen() {
               />
             </Panel>
 
-            <Panel row>
-              <Label help="Adds one card that collects every hand and deals them out again.">Wild Shuffle Hands</Label>
-              <Switch
-                value={shuffleHands}
-                onValueChange={setShuffleHands}
-                trackColor={{ true: Colors.card.yellow, false: Colors.surfaceStrong }}
-                thumbColor={Colors.cream}
-                accessibilityLabel="Wild Shuffle Hands"
-              />
-            </Panel>
+            <OptionalCards
+              enabled={optional}
+              onToggle={(id, on) => setOptional((o) => ({ ...o, [id]: on }))}
+              blankRule={blankRule}
+              onBlankRuleChange={setBlankRule}
+            />
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
 
         <View style={styles.footer}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
