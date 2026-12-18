@@ -32,7 +32,14 @@ export type UpdateInfo = {
   /** What changed, from the release description. */
   notes: string;
   apkUrl: string;
+  /** Download size in bytes, when GitHub reports it. */
+  sizeBytes: number | null;
 };
+
+/** "28.1 MB" style size for showing to players. */
+export function formatSize(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 /** Compares "1.2.0" style versions: >0 when a is newer than b. */
 export function compareVersions(a: string, b: string): number {
@@ -58,7 +65,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
   const release = (await res.json()) as {
     tag_name: string;
     body?: string | null;
-    assets?: { name: string; browser_download_url: string }[];
+    assets?: { name: string; browser_download_url: string; size?: number }[];
   };
   const version = release.tag_name.replace(/^v/i, '');
   if (compareVersions(version, currentVersion()) <= 0) return null;
@@ -67,6 +74,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     version,
     notes: (release.body ?? '').trim(),
     apkUrl: apk?.browser_download_url ?? LATEST_APK_URL,
+    sizeBytes: apk?.size ?? null,
   };
 }
 

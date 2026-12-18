@@ -1,18 +1,22 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/avatar';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenBackground } from '@/components/screen-background';
 import { ScreenHeader } from '@/components/screen-header';
 import { APP_NAME, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { getProfile } from '@/lib/profile';
 import {
   checkForUpdate,
   currentBuild,
   currentVersion,
   downloadUpdate,
+  formatSize,
   inExpoGo,
   LATEST_APK_URL,
   openInstaller,
@@ -33,7 +37,11 @@ type Download =
   | { step: 'downloaded'; fileUri: string }
   | { step: 'failed'; message: string };
 
-export default function AboutScreen() {
+export default function SettingsScreen() {
+  const router = useRouter();
+  const [profile, setProfile] = useState(getProfile);
+  // Show the new name and color after editing them.
+  useFocusEffect(useCallback(() => setProfile(getProfile()), []));
   const [check, setCheck] = useState<Check>({ state: 'idle' });
   const [download, setDownload] = useState<Download>({ step: 'idle' });
   const version = currentVersion();
@@ -88,21 +96,38 @@ export default function AboutScreen() {
   return (
     <ScreenBackground>
       <SafeAreaView style={styles.safe}>
-        <ScreenHeader title="App info" />
+        <ScreenHeader title="Settings" />
         <ScrollView contentContainerStyle={styles.column} showsVerticalScrollIndicator={false}>
-          <Animated.View entering={FadeInDown.duration(400)} style={styles.brandCard}>
-            <Image source={require('../../assets/images/splash-icon.png')} style={styles.logo} contentFit="contain" />
-            <Text style={styles.appName}>{APP_NAME}</Text>
-            <View style={styles.versionPill}>
-              <Text style={styles.versionText}>
-                Version {version}
-                {build ? ` (build ${build})` : ''}
-              </Text>
-            </View>
-          </Animated.View>
+          {profile ? (
+            <Animated.View entering={FadeInDown.duration(400)} style={styles.panel}>
+              <Text style={styles.panelTitle}>Profile</Text>
+              <Pressable
+                onPress={() => router.push('/welcome')}
+                accessibilityRole="button"
+                accessibilityLabel="Edit your name and color"
+                style={({ pressed }) => [styles.profileRow, pressed && styles.linkPressed]}>
+                <Avatar name={profile.name} color={profile.avatarColor} size={52} />
+                <View style={styles.profileText}>
+                  <Text style={styles.profileName} numberOfLines={1}>
+                    {profile.name}
+                  </Text>
+                  <Text style={styles.profileHint}>Change your name and color</Text>
+                </View>
+                <Text style={styles.chevron}>›</Text>
+              </Pressable>
+            </Animated.View>
+          ) : null}
 
           <Animated.View entering={FadeInDown.delay(120).duration(400)} style={styles.panel}>
-            <Text style={styles.panelTitle}>Updates</Text>
+            <View style={styles.panelHead}>
+              <Text style={styles.panelTitle}>App updates</Text>
+              <View style={styles.versionPill}>
+                <Text style={styles.versionText}>
+                  v{version}
+                  {build ? ` · build ${build}` : ''}
+                </Text>
+              </View>
+            </View>
 
             {check.state === 'idle' ? (
               <Text style={styles.body}>See if a newer version of the app is ready to download.</Text>
@@ -132,7 +157,12 @@ export default function AboutScreen() {
                   <View style={[styles.badge, { backgroundColor: Colors.card.yellow }]}>
                     <Text style={styles.badgeText}>↑</Text>
                   </View>
-                  <Text style={styles.availableTitle}>Version {check.update.version} is ready</Text>
+                  <View style={styles.availableText}>
+                    <Text style={styles.availableTitle}>Version {check.update.version} is ready</Text>
+                    {check.update.sizeBytes ? (
+                      <Text style={styles.sizeText}>Update size: {formatSize(check.update.sizeBytes)}</Text>
+                    ) : null}
+                  </View>
                 </View>
                 {check.update.notes ? (
                   <View style={styles.notes}>
@@ -218,6 +248,15 @@ export default function AboutScreen() {
               <Text style={styles.linkAction}>Share</Text>
             </Pressable>
           </Animated.View>
+
+          <Animated.View entering={FadeInDown.delay(320).duration(400)} style={styles.brandCard}>
+            <Image source={require('../../assets/images/splash-icon.png')} style={styles.logo} contentFit="contain" />
+            <Text style={styles.appName}>{APP_NAME}</Text>
+            <Text style={styles.versionText}>
+              Version {version}
+              {build ? ` (build ${build})` : ''}
+            </Text>
+          </Animated.View>
         </ScrollView>
       </SafeAreaView>
     </ScreenBackground>
@@ -238,16 +277,17 @@ const styles = StyleSheet.create({
   },
   brandCard: {
     alignItems: 'center',
-    paddingVertical: Spacing.lg,
-    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    gap: 2,
+    opacity: 0.85,
   },
   logo: {
-    width: 150,
-    height: 150,
+    width: 72,
+    height: 72,
   },
   appName: {
     fontFamily: Fonts.display,
-    fontSize: 44,
+    fontSize: 24,
     color: Colors.text,
   },
   versionPill: {
@@ -268,6 +308,40 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.line,
+  },
+  panelHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md - 2,
+    padding: Spacing.sm + 2,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.18)',
+  },
+  profileText: {
+    flex: 1,
+    gap: 2,
+  },
+  profileName: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    color: Colors.text,
+  },
+  profileHint: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textMuted,
+  },
+  chevron: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 28,
+    color: Colors.textMuted,
+    paddingHorizontal: 6,
   },
   panelTitle: {
     fontFamily: Fonts.display,
@@ -300,6 +374,15 @@ const styles = StyleSheet.create({
   },
   available: {
     gap: Spacing.md - 4,
+  },
+  availableText: {
+    flexShrink: 1,
+    gap: 2,
+  },
+  sizeText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.textMuted,
   },
   availableTitle: {
     flexShrink: 1,

@@ -47,7 +47,9 @@ export default function WelcomeScreen() {
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
-    router.replace('/home');
+    // Editing from Settings: go back there. First time: on to the home screen.
+    if (saved && router.canGoBack()) router.back();
+    else router.replace('/home');
   }
 
   return (

@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,7 +20,8 @@ const ICONS = {
   join: 'M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5',
   book: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z',
   chevron: 'M9 6l6 6-6 6',
-  info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
+  settings:
+    'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 } as const;
 
 function Icon({ name, color, size = 22 }: { name: keyof typeof ICONS; color: string; size?: number }) {
@@ -28,6 +29,66 @@ function Icon({ name, color, size = 22 }: { name: keyof typeof ICONS; color: str
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d={ICONS[name]} stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
+  );
+}
+
+/* ---------- profile card ---------- */
+
+function greetingNow(): string {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return 'Good morning';
+  if (h >= 12 && h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function RoundButton({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: keyof typeof ICONS;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={({ pressed }) => [styles.roundBtn, pressed && styles.roundBtnPressed]}>
+      <Icon name={icon} color={Colors.text} size={21} />
+    </Pressable>
+  );
+}
+
+function ProfileCard({ name, color, onSettings }: { name: string; color: string; onSettings: () => void }) {
+  return (
+    <LinearGradient
+      // The player's own color tints the card.
+      colors={[`${color}55`, `${color}14`, 'rgba(255,255,255,0.04)']}
+      locations={[0, 0.45, 1]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[styles.profile, { borderColor: `${color}66` }]}>
+      <View>
+        <View style={[styles.avatarRing, { borderColor: color }]}>
+          <Avatar name={name} color={color} size={50} />
+        </View>
+        <View style={styles.onlineDot} />
+      </View>
+      <View style={styles.greeting}>
+        <Text style={styles.hello}>{greetingNow()},</Text>
+        <Text style={styles.name} numberOfLines={1}>
+          {name}
+        </Text>
+        <View style={styles.statusRow}>
+          <View style={styles.statusDot} />
+          <Text style={styles.statusText}>Ready to play</Text>
+        </View>
+      </View>
+      <RoundButton icon="settings" label="Settings: your profile and app updates" onPress={onSettings} />
+    </LinearGradient>
   );
 }
 
@@ -96,7 +157,9 @@ const STEPS = [
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [profile] = useState(getProfile);
+  const [profile, setProfile] = useState(getProfile);
+  // Read again when coming back, e.g. after changing the name in Settings.
+  useFocusEffect(useCallback(() => setProfile(getProfile()), []));
 
   if (!profile) return <Redirect href="/welcome" />;
 
@@ -108,30 +171,12 @@ export default function HomeScreen() {
 
       <SafeAreaView style={styles.safe}>
         <ScrollView contentContainerStyle={styles.column} showsVerticalScrollIndicator={false}>
-          <Animated.View entering={FadeInDown.duration(400)} style={styles.header}>
-            <Avatar name={profile.name} color={profile.avatarColor} size={50} />
-            <View style={styles.greeting}>
-              <Text style={styles.hello}>Welcome back,</Text>
-              <Text style={styles.name} numberOfLines={1}>
-                {profile.name}
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => router.push('/about')}
-              accessibilityRole="button"
-              accessibilityLabel="App info and updates"
-              hitSlop={8}
-              style={({ pressed }) => [styles.infoBtn, pressed && styles.editPressed]}>
-              <Icon name="info" color={Colors.text} size={20} />
-            </Pressable>
-            <Pressable
-              onPress={() => router.push('/welcome')}
-              accessibilityRole="button"
-              accessibilityLabel="Edit your name and color"
-              hitSlop={8}
-              style={({ pressed }) => [styles.edit, pressed && styles.editPressed]}>
-              <Text style={styles.editText}>Edit</Text>
-            </Pressable>
+          <Animated.View entering={FadeInDown.duration(400)}>
+            <ProfileCard
+              name={profile.name}
+              color={profile.avatarColor}
+              onSettings={() => router.push('/settings')}
+            />
           </Animated.View>
 
           <View style={styles.hero}>
@@ -203,51 +248,79 @@ const styles = StyleSheet.create({
   },
 
   /* header */
-  header: {
+  profile: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md - 4,
-    padding: Spacing.sm + 2,
-    paddingRight: Spacing.md - 4,
-    borderRadius: 22,
-    backgroundColor: Colors.surface,
+    gap: Spacing.md - 2,
+    paddingVertical: 14,
+    paddingLeft: 14,
+    paddingRight: 12,
+    borderRadius: 26,
     borderWidth: 1,
-    borderColor: Colors.line,
+    overflow: 'hidden',
+    boxShadow: '0 10px 24px rgba(0,0,0,0.25)',
+  },
+  avatarRing: {
+    padding: 3,
+    borderRadius: 999,
+    borderWidth: 2,
+  },
+  onlineDot: {
+    position: 'absolute',
+    right: 2,
+    bottom: 2,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: Colors.card.green,
+    borderWidth: 3,
+    borderColor: Colors.bgTop,
   },
   greeting: {
     flex: 1,
+    gap: 1,
   },
   hello: {
-    fontFamily: Fonts.body,
-    fontSize: 13,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 12,
+    letterSpacing: 0.3,
     color: Colors.textMuted,
   },
   name: {
     fontFamily: Fonts.display,
-    fontSize: 24,
+    fontSize: 26,
     color: Colors.text,
   },
-  edit: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: Colors.surfaceStrong,
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
   },
-  infoBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: Colors.card.green,
+  },
+  statusText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 12,
+    color: '#8FD9B0',
+  },
+  roundBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.surfaceStrong,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
   },
-  editPressed: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
-  editText: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: 13,
-    color: Colors.text,
+  roundBtnPressed: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    transform: [{ scale: 0.94 }],
   },
 
   /* hero */
