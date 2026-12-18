@@ -5,8 +5,10 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
+import { IntroSplash } from '@/components/intro-splash';
 import { Colors } from '@/constants/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -17,6 +19,9 @@ export default function RootLayout() {
     Nunito_600SemiBold,
     Nunito_800ExtraBold,
   });
+  // The opening animation plays once per app launch, over the first screen.
+  const [intro, setIntro] = useState(true);
+  const endIntro = useCallback(() => setIntro(false), []);
 
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync();
@@ -25,7 +30,7 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
-    <>
+    <View style={styles.root}>
       <StatusBar style="light" />
       <Stack
         screenOptions={{
@@ -34,6 +39,14 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: Colors.bgBottom },
         }}
       />
-    </>
+      {intro ? <IntroSplash onDone={endIntro} /> : null}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: Colors.bgBottom,
+  },
+});

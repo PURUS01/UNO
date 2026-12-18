@@ -1,5 +1,6 @@
-// Working name for the game. Change it here when the final name is decided.
-export const APP_NAME = 'Last Card';
+// The game's name, shown on the splash, welcome and home screens and in invites.
+// UNO is a Mattel trademark: fine for private play, rename before publishing to a store.
+export const APP_NAME = 'UNO';
 
 export const Colors = {
   bgTop: '#2A2458',

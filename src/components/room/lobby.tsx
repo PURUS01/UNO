@@ -46,7 +46,7 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
 
   function invite() {
     Share.share({
-      message: `Join my ${APP_NAME} game! Open the app, tap "Join with code" and enter: ${room.code}`,
+      message: `Join my ${APP_NAME} game! Open the app, tap "Join room" and enter: ${room.code}`,
     }).catch(() => {});
   }
 

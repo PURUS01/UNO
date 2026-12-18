@@ -82,7 +82,7 @@ export function CardBack({ width = 80, style }: { width?: number; style?: ViewSt
           { width: width * 0.78, height: height * 0.72, borderRadius: width, backgroundColor: Colors.card.red },
         ]}
       />
-      <Text style={[styles.backMark, { fontSize: width * 0.24 }]}>LC</Text>
+      <Text style={[styles.backMark, { fontSize: width * 0.2 }]}>UNO</Text>
     </View>
   );
 }
