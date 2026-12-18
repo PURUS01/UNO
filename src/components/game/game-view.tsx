@@ -475,12 +475,16 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
 
       <GameModal
         visible={leaving}
-        title="Leave game?"
-        message="The game keeps going without you. The computer will play your cards."
+        title={isHost ? 'Close the room?' : 'Leave game?'}
+        message={
+          isHost
+            ? 'You are the host. If you leave, the room closes and everyone goes back home.'
+            : 'The game keeps going without you. The computer will play your cards.'
+        }
         onRequestClose={() => setLeaving(false)}>
         <PrimaryButton title="Keep playing" onPress={() => setLeaving(false)} />
         <PrimaryButton
-          title="Leave"
+          title={isHost ? 'Close room' : 'Leave'}
           variant="ghost"
           onPress={() => {
             setLeaving(false);
@@ -511,7 +515,7 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
         ) : (
           <Text style={styles.waitText}>Waiting for the host to start a new game…</Text>
         )}
-        <PrimaryButton title="Leave" variant="ghost" onPress={onLeave} />
+        <PrimaryButton title="Leave" variant="ghost" onPress={isHost ? () => setLeaving(true) : onLeave} />
       </GameModal>
     </SafeAreaView>
   );

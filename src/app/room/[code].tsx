@@ -52,6 +52,11 @@ export default function RoomScreen() {
   let content;
   if (joinError) content = <Message text={joinError} onHome={goHome} />;
   else if (room === null) content = <Message text="This room is closed." onHome={goHome} />;
+  else if (room?.status === 'finished') {
+    // Home also takes you out of the room, so it can be removed once everyone has gone.
+    const text = room.host_id === userId ? 'You closed this room.' : 'The host closed this room.';
+    content = <Message text={text} onHome={leave} />;
+  }
   else if (!room || !userId) {
     content = (
       <View style={styles.center}>

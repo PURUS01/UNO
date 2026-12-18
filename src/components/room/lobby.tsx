@@ -4,6 +4,7 @@ import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { GameModal } from '@/components/game/game-modal';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { APP_NAME, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -23,7 +24,9 @@ const MIN_TO_START = 2;
 export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
   const isHost = room.host_id === userId;
+  const others = players.length > 1;
   const enough = players.length >= MIN_TO_START;
   const s = room.settings;
   const optionalOn = SPECIAL_CARDS.filter((c) =>
@@ -49,7 +52,13 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
-      <ScreenHeader title="Lobby" onBack={onLeave} backLabel="Leave room" icon="×" />
+      <ScreenHeader
+        title="Lobby"
+        // The host leaving closes the room, so ask first when friends have joined.
+        onBack={isHost && others ? () => setClosing(true) : onLeave}
+        backLabel={isHost ? 'Close room' : 'Leave room'}
+        icon="×"
+      />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.column}>
@@ -121,6 +130,22 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
           <Text style={styles.waiting}>Waiting for the host to start the game…</Text>
         )}
       </View>
+
+      <GameModal
+        visible={closing}
+        title="Close the room?"
+        message="You are the host. If you leave, the room closes and everyone goes back home."
+        onRequestClose={() => setClosing(false)}>
+        <PrimaryButton title="Stay" onPress={() => setClosing(false)} />
+        <PrimaryButton
+          title="Close room"
+          variant="ghost"
+          onPress={() => {
+            setClosing(false);
+            onLeave();
+          }}
+        />
+      </GameModal>
     </SafeAreaView>
   );
 }

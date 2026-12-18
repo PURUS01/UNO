@@ -194,6 +194,12 @@ async function loadGame(roomId: string): Promise<GameRow> {
 async function createRoom(uid: string, body: any) {
   const max = Number(body.maxPlayers);
   if (!Number.isInteger(max) || max < 2 || max > 10) throw new UserError('Choose 2 to 10 players.');
+  // Tidy up rooms their host closed over an hour ago (best effort).
+  await admin
+    .from('rooms')
+    .delete()
+    .eq('status', 'finished')
+    .lt('updated_at', new Date(Date.now() - 60 * 60 * 1000).toISOString());
   const { data, error } = await admin.rpc('create_room_tx', {
     p_user: uid,
     p_name: cleanName(body.name),
@@ -216,7 +222,10 @@ async function joinRoom(uid: string, body: any) {
   });
   if (error) {
     if (error.message.includes('ROOM_NOT_FOUND')) throw new UserError('No room with that code. Check the code and try again.');
-    if (error.message.includes('GAME_STARTED')) throw new UserError('That game has already started.');
+    if (error.message.includes('GAME_STARTED')) {
+      const { data: r } = await admin.from('rooms').select('status').eq('code', code).maybeSingle();
+      throw new UserError(r?.status === 'finished' ? 'That room has been closed.' : 'That game has already started.');
+    }
     if (error.message.includes('ROOM_FULL')) throw new UserError('That room is full.');
     throw error;
   }
@@ -226,6 +235,7 @@ async function joinRoom(uid: string, body: any) {
 async function startGame(uid: string, body: any) {
   const room = await loadRoom(body.roomId);
   if (room.host_id !== uid) throw new UserError('Only the host can start the game.');
+  if (room.status === 'finished') throw new UserError('This room was closed.');
   if (room.status === 'playing') return { ok: true };
   const { data: players, error } = await admin
     .from('room_players')
@@ -252,6 +262,26 @@ async function startGame(uid: string, body: any) {
 async function leaveRoom(uid: string, body: any) {
   const room = await loadRoom(body.roomId).catch(() => null);
   if (!room) return { ok: true };
+
+  // The host leaving closes the room: everyone still in it sees it close and goes home.
+  // Players stay listed until they leave too, so they keep receiving the room's updates.
+  if (room.host_id === uid || room.status === 'finished') {
+    if (room.status !== 'finished') {
+      const { error } = await admin
+        .from('rooms')
+        .update({ status: 'finished', updated_at: new Date().toISOString() })
+        .eq('id', room.id);
+      if (error) throw error;
+    }
+    await admin.from('room_players').delete().eq('room_id', room.id).eq('user_id', uid);
+    const { count } = await admin
+      .from('room_players')
+      .select('user_id', { count: 'exact', head: true })
+      .eq('room_id', room.id);
+    if (!count) await admin.from('rooms').delete().eq('id', room.id);
+    return { ok: true };
+  }
+
   if (room.status === 'lobby') {
     const { error } = await admin.rpc('leave_lobby_tx', { p_room: room.id, p_user: uid });
     if (error) throw error;
@@ -287,6 +317,7 @@ async function leaveRoom(uid: string, body: any) {
 
 async function act(uid: string, body: any) {
   const room = await loadRoom(body.roomId);
+  if (room.status === 'finished') throw new UserError('The host closed this room.');
   const type = body.type as string;
 
   for (let attempt = 0; attempt < 3; attempt++) {
