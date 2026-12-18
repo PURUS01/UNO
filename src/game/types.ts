@@ -46,6 +46,7 @@ export type Settings = {
 };
 
 /**
+ * ready     the table is set but no cards are dealt yet; the host taps Deal cards
  * turn      waiting for the current player to play or draw
  * drawn     the current player drew a card; they may play a matching card or pass
  * played    the current player played a card; they may add more cards of the same kind,
@@ -53,7 +54,7 @@ export type Settings = {
  * roundOver someone emptied their hand; waiting for the next round
  * gameOver  someone reached the target score
  */
-export type Phase = 'turn' | 'drawn' | 'played' | 'roundOver' | 'gameOver';
+export type Phase = 'ready' | 'turn' | 'drawn' | 'played' | 'roundOver' | 'gameOver';
 
 /** stack = took the +2/+4 cards that were passed to them. */
 export type DrawReason = 'turn' | 'draw2' | 'wild4' | 'penalty' | 'timeout' | 'stack';
@@ -72,6 +73,8 @@ export type GameEvent =
   | { type: 'blank'; seat: number; rule: string }
   | { type: 'reverse'; dir: Direction }
   | { type: 'shuffleHands' }
+  /** The host shuffled the draw pile. */
+  | { type: 'deckShuffled'; seat: number }
   | { type: 'lastCall'; seat: number }
   | { type: 'pass'; seat: number }
   | { type: 'roundOver'; seat: number; points: number };

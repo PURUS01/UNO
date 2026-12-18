@@ -112,11 +112,12 @@ function endRound(s: GameState, seat: number, rng: Rng) {
   emit(s, { type: 'roundOver', seat, points });
 }
 
-function dealRound(s: GameState, starter: number, rng: Rng) {
+/** keepPile: deal from the deck already on the table (as the host shuffled it). */
+function dealRound(s: GameState, starter: number, rng: Rng, keepPile = false) {
   const n = s.players.length;
   s.round++;
   s.starter = starter;
-  s.drawPile = shuffle(buildDeck(decksFor(n), s.settings), rng);
+  if (!keepPile || s.drawPile.length === 0) s.drawPile = shuffle(buildDeck(decksFor(n), s.settings), rng);
   s.discard = [];
   for (const p of s.players) {
     p.hand = [];
@@ -151,6 +152,7 @@ function begin(state: GameState): GameState {
 }
 
 function checkTurn(s: GameState, seat: number): string | null {
+  if (s.phase === 'ready') return 'The cards have not been dealt yet.';
   if (!isLive(s)) return 'The round is over.';
   if (s.turn !== seat) return 'It is not your turn.';
   return null;
@@ -158,7 +160,18 @@ function checkTurn(s: GameState, seat: number): string | null {
 
 /* ---------- public actions ---------- */
 
+/** A new game, dealt straight away. */
 export function createGame(players: NewPlayer[], settings: Settings = DEFAULT_SETTINGS, rng: Rng = Math.random): GameState {
+  const s = createTable(players, settings, rng);
+  dealRound(s, Math.floor(rng() * players.length), rng);
+  return s;
+}
+
+/**
+ * A new game with the table set but no cards dealt: a full, shuffled deck waits in the
+ * middle until the host deals (see dealCards).
+ */
+export function createTable(players: NewPlayer[], settings: Settings = DEFAULT_SETTINGS, rng: Rng = Math.random): GameState {
   const s: GameState = {
     settings,
     players: players.map((p) => ({ ...p, hand: [], score: 0, calledLast: false })),
@@ -180,8 +193,30 @@ export function createGame(players: NewPlayer[], settings: Settings = DEFAULT_SE
     events: [],
     winner: null,
   };
-  dealRound(s, Math.floor(rng() * players.length), rng);
+  s.phase = 'ready';
+  s.drawPile = shuffle(buildDeck(decksFor(players.length), settings), rng);
   return s;
+}
+
+/** Deal the cards: everyone gets their hand, the first card is turned over, play starts. */
+export function dealCards(state: GameState, rng: Rng = Math.random): Result {
+  if (state.phase !== 'ready') return fail('The cards are already dealt.');
+  const s = begin(state);
+  dealRound(s, Math.floor(rng() * s.players.length), rng, true);
+  return { ok: true, state: s };
+}
+
+/**
+ * Shuffle the draw pile (the host's button). Allowed before the deal and during play;
+ * hands, the face-up card and the turn stay as they are. `seat` is who shuffled.
+ */
+export function shuffleDeck(state: GameState, seat: number, rng: Rng = Math.random): Result {
+  if (state.phase !== 'ready' && !isLive(state)) return fail('The game is over.');
+  if (state.drawPile.length < 2) return fail('There are not enough cards in the deck to shuffle.');
+  const s = begin(state);
+  s.drawPile = shuffle(s.drawPile, rng);
+  emit(s, { type: 'deckShuffled', seat });
+  return { ok: true, state: s };
 }
 
 type PlayOptions = {

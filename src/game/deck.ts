@@ -8,6 +8,23 @@ const TWICE_PER_COLOR: CardValue[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9
 export const MIN_START_CARDS = 2;
 export const MAX_START_CARDS = 15;
 
+/** Dealing animation timing, shared so the server can start the first turn after it. */
+export const DEAL_STEP_MS = 90;
+export const DEAL_FLY_MS = 380;
+/** At most this many flying cards are drawn, however big the deal. */
+export const DEAL_MAX_SPRITES = 48;
+
+/** How many cards fly to each seat in the dealing animation. */
+export function dealSpritesPerSeat(players: number, perSeat: number): number {
+  return Math.max(1, Math.min(perSeat, Math.floor(DEAL_MAX_SPRITES / players)));
+}
+
+/** Length of the dealing animation, including the first card being turned over. */
+export function dealAnimationMs(players: number, perSeat: number): number {
+  const sprites = dealSpritesPerSeat(players, perSeat) * players;
+  return (sprites - 1) * DEAL_STEP_MS + DEAL_FLY_MS + 500;
+}
+
 /** One deck for up to 6 players, two decks above that. */
 export function decksFor(playerCount: number): number {
   return playerCount > 6 ? 2 : 1;

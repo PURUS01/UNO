@@ -11,6 +11,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import type { SeatPlayer } from '@/components/table/player-seat';
 import { RoundTable } from '@/components/table/round-table';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
+import { dealAnimationMs, dealSpritesPerSeat } from '@/game/deck';
 import { canPutDown, cardLabel, isPowerCard, sameKind, stackHint as stackHintFor } from '@/game/rules';
 import { nextSeat, relativeSeat } from '@/game/seating';
 import { COLORS, type Card, type Color } from '@/game/types';
@@ -25,6 +26,8 @@ const VALUE_ORDER = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', '
 const COLOR_ORDER = [...COLORS, 'wild'];
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+/** Stand-in for the face-up card before the deal, so card checks never see null. */
+const NO_CARD: Card = { id: -1, color: 'red', value: '0' };
 
 type Props = {
   game: LiveGame;
@@ -48,12 +51,20 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   const [swapColor, setSwapColor] = useState<Color | null>(null);
   /** Cards picked to put down together (in order); only valid during the turn they were picked. */
   const [selection, setSelection] = useState<{ turnId: number; ids: number[] }>({ turnId: -1, ids: [] });
+  /** The deal (eventId) whose animation has finished; play starts after it. */
+  const [dealShownId, setDealShownId] = useState(-1);
 
   const mySeat = s.players.findIndex((p) => p.id === userId);
   const me = s.players[mySeat];
   const live = s.phase === 'turn' || s.phase === 'drawn' || s.phase === 'played';
+  const ready = s.phase === 'ready';
+  // Just dealt: cards fly round the table before anyone can play.
+  const justDealt = s.events.some((e) => e.type === 'roundStart');
+  const dealing = justDealt && dealShownId !== s.eventId;
+  const dealMs = dealAnimationMs(s.players.length, s.settings.startCards);
+  const top = s.top ?? NO_CARD;
   const canPass = s.phase === 'drawn' || s.phase === 'played';
-  const myTurn = live && s.turn === mySeat;
+  const myTurn = live && s.turn === mySeat && !dealing;
   const cards = [...(hand?.cards ?? [])].sort(
     (a, b) =>
       COLOR_ORDER.indexOf(a.color) - COLOR_ORDER.indexOf(b.color) ||
@@ -63,7 +74,7 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   const pendingDraw = s.pendingDraw ?? 0;
   const ctx = {
     color: s.color,
-    top: s.top,
+    top,
     phase: s.phase,
     turnValue: s.turnValue ?? null,
     pendingDraw,
@@ -137,6 +148,14 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
     }
   }, [s.turnId, myTurn]);
 
+  /* ---------- end the dealing animation, then the cards show and play starts ---------- */
+  useEffect(() => {
+    if (!justDealt) return;
+    const id = s.eventId;
+    const t = setTimeout(() => setDealShownId(id), dealMs);
+    return () => clearTimeout(t);
+  }, [justDealt, s.eventId, dealMs]);
+
   /* ---------- hide event effects and errors after a moment ---------- */
   useEffect(() => {
     const id = s.eventId;
@@ -173,6 +192,9 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
       }
       if (e.type === 'skip') skipped = e.seat;
       if (e.type === 'shuffleHands') message = 'Hands shuffled!';
+      if (e.type === 'deckShuffled') {
+        message = e.seat === mySeat ? 'You shuffled the deck.' : `${s.players[e.seat]?.name ?? 'The host'} shuffled the deck.`;
+      }
       if (e.type === 'discardAll') {
         bubbles[e.seat] = 'ALL!';
         const who = e.seat === mySeat ? 'You' : s.players[e.seat]?.name;
@@ -258,7 +280,9 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   }));
   const current = s.players[s.turn];
   let status: string;
-  if (!live) status = 'Round over';
+  if (ready) status = isHost ? 'Tap Deal cards to give everyone their cards.' : 'Waiting for the host to deal the cards…';
+  else if (dealing) status = 'Dealing cards…';
+  else if (!live) status = 'Round over';
   else if (me.isBot) status = 'You missed 3 turns, so the computer is playing for you.';
   else if (!myTurn && facingCards) status = `${current.name} must take ${pendingDraw} cards or stack ${stackHint}.`;
   else if (!myTurn) status = current.isBot ? `${current.name} is away. Playing for them…` : `${current.name} is playing…`;
@@ -278,7 +302,7 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   } else if (s.phase === 'played') {
     status =
       playable.size > 0
-        ? `You can add another ${cardLabel(s.top)}, or tap Pass to end your turn.`
+        ? `You can add another ${cardLabel(top)}, or tap Pass to end your turn.`
         : 'Card played. Tap Pass to end your turn.';
   } else if (s.phase === 'drawn') {
     // After taking +2/+4 cards the turn stays with you, just like after drawing one card.
@@ -287,7 +311,7 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
     status = playable.size > 0 ? `${got} Play a matching card or tap Pass.` : `${got} No match, so tap Pass.`;
   }
   else if (playable.size === 0 && !busy) status = 'No match. Tap the deck to draw a card.';
-  else status = `Your turn. Match ${cap(s.color)} or ${cardLabel(s.top)}.`;
+  else status = `Your turn. Match ${cap(s.color)} or ${cardLabel(top)}.`;
 
   const winner = s.winner !== null ? s.players[s.winner] : null;
   // Final hands: winner first, then fewest cards left.
@@ -324,14 +348,18 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
           mySeat={mySeat}
           turn={live ? s.turn : -1}
           dir={s.dir}
-          discard={{ color: s.top.color, label: cardLabel(s.top), id: s.top.id }}
+          discard={s.top && !dealing ? { color: s.top.color, label: cardLabel(s.top), id: s.top.id } : null}
+          dealing={dealing ? { key: s.eventId, perSeat: dealSpritesPerSeat(s.players.length, s.settings.startCards) } : null}
+          onShufflePress={isHost && (ready || live) ? () => act({ type: 'shuffleDeck' }) : undefined}
+          shuffleDisabled={busy || dealing || s.drawCount < 2}
+          shuffleKey={s.events.some((e) => e.type === 'deckShuffled') ? s.eventId : -1}
           currentColor={s.color}
           drawCount={s.drawCount}
           drawEnabled={myTurn && s.phase === 'turn' && !facingCards && !busy}
           onDrawPress={() => act({ type: 'draw' })}
           skippedSeat={skipped}
           turnTotalMs={TURN_MS}
-          turnEndsAt={live ? game.turnEndsAt : null}
+          turnEndsAt={live && !dealing ? game.turnEndsAt : null}
         />
         {toast ? (
           <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.toast} pointerEvents="none">
@@ -345,6 +373,9 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
       </View>
 
       <View style={styles.actions}>
+        {ready && isHost ? (
+          <PrimaryButton title={busy ? 'Dealing…' : 'Deal cards'} onPress={() => act({ type: 'deal' })} disabled={busy} style={styles.dealBtn} />
+        ) : null}
         {selected.length > 0 ? (
           <>
             <PrimaryButton
@@ -385,7 +416,7 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
       </View>
 
       <View style={styles.hand}>
-        <Hand cards={cards} selectable={selectable} selected={selected} myTurn={myTurn} onTap={onTapCard} />
+        <Hand cards={dealing ? [] : cards} selectable={selectable} selected={selected} myTurn={myTurn} onTap={onTapCard} />
       </View>
 
       <ColorPicker visible={picking !== null} onPick={onPickColor} onCancel={() => setPicking(null)} />
@@ -625,6 +656,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     marginTop: Spacing.sm,
     minHeight: 8,
+  },
+  dealBtn: {
+    flex: 1,
+    maxWidth: 320,
   },
   actionBtn: {
     flex: 1,

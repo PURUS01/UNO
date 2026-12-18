@@ -4,11 +4,13 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
   withTiming,
   ZoomIn,
 } from 'react-native-reanimated';
 
 import { CardBack, PlayingCard } from '@/components/playing-card';
+import { DealAnimation } from '@/components/table/deal-animation';
 import { PlayerSeat, type SeatPlayer } from '@/components/table/player-seat';
 import { Colors, Fonts, type CardColor } from '@/constants/theme';
 import { avatarSizeFor, nextSeat, relativeSeat, seatPoint, type Direction } from '@/game/seating';
@@ -18,7 +20,15 @@ type Props = {
   mySeat: number;
   turn: number;
   dir: Direction;
-  discard: { color: CardColor; label: string; id: number };
+  /** Face-up card, or null before the cards are dealt (an empty slot is shown). */
+  discard: { color: CardColor; label: string; id: number } | null;
+  /** Host only: shows the Shuffle button under the deck. */
+  onShufflePress?: () => void;
+  shuffleDisabled?: boolean;
+  /** Changes each time the deck is shuffled, which plays the shuffle animation (-1: none). */
+  shuffleKey?: number;
+  /** While set, cards fly from the deck to every seat. `key` restarts the animation. */
+  dealing?: { key: number; perSeat: number } | null;
   /** Color to match now; shown as a ring around the discard pile. */
   currentColor: CardColor;
   drawCount: number;
@@ -39,6 +49,10 @@ export function RoundTable({
   turn,
   dir,
   discard,
+  dealing,
+  onShufflePress,
+  shuffleDisabled,
+  shuffleKey = -1,
   currentColor,
   drawCount,
   drawEnabled,
@@ -59,6 +73,28 @@ export function RoundTable({
     spin.set(withTiming(dir === 1 ? 0 : -360, { duration: 600, easing: Easing.out(Easing.cubic) }));
   }, [dir, spin]);
   const arrowStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.get()}deg` }] }));
+
+  // Shuffle: the deck splits into two halves that slide apart and back together, twice.
+  const riffle = useSharedValue(0);
+  useEffect(() => {
+    if (shuffleKey < 0) return;
+    riffle.set(
+      withSequence(
+        withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }),
+        withTiming(0, { duration: 200, easing: Easing.in(Easing.quad) }),
+        withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }),
+        withTiming(0, { duration: 220, easing: Easing.in(Easing.quad) }),
+      ),
+    );
+  }, [shuffleKey, riffle]);
+  const pileWidth = Math.min(60, Math.max(40, box.w * 0.13));
+  const leftHalf = useAnimatedStyle(() => ({
+    transform: [{ translateX: -riffle.get() * pileWidth * 0.55 }, { rotate: `${-riffle.get() * 10}deg` }],
+  }));
+  const rightHalf = useAnimatedStyle(() => ({
+    transform: [{ translateX: riffle.get() * pileWidth * 0.55 }, { rotate: `${riffle.get() * 10}deg` }],
+  }));
+  const deckShake = useAnimatedStyle(() => ({ transform: [{ scale: 1 - riffle.get() * 0.06 }] }));
 
   function onLayout(e: LayoutChangeEvent) {
     const { width, height } = e.nativeEvent.layout;
@@ -97,20 +133,61 @@ export function RoundTable({
                 accessibilityRole="button"
                 accessibilityLabel={`Draw a card, ${drawCount} left`}
                 style={({ pressed }) => [styles.drawPile, drawEnabled && styles.drawReady, pressed && styles.drawPressed]}>
-                <CardBack width={pileW} />
+                <View>
+                  <Animated.View style={[styles.half, leftHalf]}>
+                    <CardBack width={pileW} />
+                  </Animated.View>
+                  <Animated.View style={[styles.half, rightHalf]}>
+                    <CardBack width={pileW} />
+                  </Animated.View>
+                  <Animated.View style={deckShake}>
+                    <CardBack width={pileW} />
+                  </Animated.View>
+                </View>
                 <Text style={styles.drawCount}>{drawCount}</Text>
               </Pressable>
-              <View style={[styles.colorRing, { borderColor: Colors.card[currentColor] }]}>
-                <Animated.View key={discard.id} entering={ZoomIn.duration(220)}>
-                  <PlayingCard color={discard.color} label={discard.label} width={pileW} />
-                </Animated.View>
-              </View>
+              {discard ? (
+                <View style={[styles.colorRing, { borderColor: Colors.card[currentColor] }]}>
+                  <Animated.View key={discard.id} entering={ZoomIn.duration(260)}>
+                    <PlayingCard color={discard.color} label={discard.label} width={pileW} />
+                  </Animated.View>
+                </View>
+              ) : (
+                <View style={[styles.colorRing, styles.emptyRing]}>
+                  <View style={[styles.emptySlot, { width: pileW, height: pileW * 1.5, borderRadius: pileW * 0.13 }]} />
+                </View>
+              )}
             </View>
-            <View style={styles.dirRow}>
-              <Animated.Text style={[styles.arrow, arrowStyle]}>{dir === 1 ? '↻' : '↺'}</Animated.Text>
-              <Text style={styles.dirText}>{dir === 1 ? 'Clockwise' : 'Counter-clockwise'}</Text>
+            <View style={styles.infoRow}>
+              <View style={styles.dirRow}>
+                <Animated.Text style={[styles.arrow, arrowStyle]}>{dir === 1 ? '↻' : '↺'}</Animated.Text>
+                <Text style={styles.dirText}>{dir === 1 ? 'Clockwise' : 'Counter-clockwise'}</Text>
+              </View>
+              {/* Host only: shuffle the draw pile. */}
+              {onShufflePress ? (
+                <Pressable
+                  onPress={onShufflePress}
+                  disabled={shuffleDisabled}
+                  accessibilityRole="button"
+                  accessibilityLabel="Shuffle the deck"
+                  hitSlop={6}
+                  style={({ pressed }) => [styles.shuffleBtn, pressed && styles.shufflePressed, shuffleDisabled && styles.shuffleOff]}>
+                  <Text style={styles.shuffleText}>Shuffle deck</Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
+
+          {dealing ? (
+            <DealAnimation
+              key={dealing.key}
+              perSeat={dealing.perSeat}
+              cardWidth={pileW}
+              // Centre of the draw pile: the piles row is centred, the deck is its left card.
+              from={{ x: oval.cx - pileW / 2 - 13, y: oval.cy - pileW * 1.05 + 7 + pileW * 0.75 }}
+              seats={players.map((p) => seatPoint(relativeSeat(p.seat, mySeat, total), total, oval))}
+            />
+          ) : null}
 
           {players.map((p) => {
             const rel = relativeSeat(p.seat, mySeat, total);
@@ -185,6 +262,45 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.textMuted,
     fontVariant: ['tabular-nums'],
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  half: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+  },
+  shuffleBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(243,182,44,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(243,182,44,0.5)',
+  },
+  shufflePressed: {
+    backgroundColor: 'rgba(243,182,44,0.3)',
+  },
+  shuffleOff: {
+    opacity: 0.4,
+  },
+  shuffleText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 12,
+    color: Colors.card.yellow,
+  },
+  emptyRing: {
+    borderColor: 'transparent',
+  },
+  emptySlot: {
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255,255,255,0.25)',
   },
   colorRing: {
     padding: 4,

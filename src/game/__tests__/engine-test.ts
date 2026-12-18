@@ -1,10 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { runBotStep } from '../bot';
-import { buildDeck } from '../deck';
+import { buildDeck, dealAnimationMs } from '../deck';
 import {
   callLastCard,
   createGame,
+  createTable,
+  dealCards,
   drawCard,
   isLive,
   nextRound,
@@ -12,6 +14,7 @@ import {
   playableCards,
   playCard,
   playCards,
+  shuffleDeck,
   takeCards,
   timeout,
   topCard,
@@ -415,6 +418,69 @@ describe('turn rules', () => {
     expect(r.state.winner).toBe(0);
     expect(nextRound(r.state).ok).toBe(false);
     expect(drawCard(r.state, 1).ok).toBe(false);
+  });
+});
+
+describe('dealing', () => {
+  it('a new table waits for the host to deal', () => {
+    const s = createTable(players(3), { startCards: 7, targetScore: 500, shuffleHands: false }, seeded(9));
+    expect(s.phase).toBe('ready');
+    expect(s.players.every((p) => p.hand.length === 0)).toBe(true);
+    expect(s.discard).toHaveLength(0);
+    expect(s.drawPile).toHaveLength(108);
+    expect(drawCard(s, 0).ok).toBe(false);
+    expect(isLive(s)).toBe(false);
+  });
+
+  it('dealing gives everyone their cards and starts play', () => {
+    const table = createTable(players(3), { startCards: 5, targetScore: 500, shuffleHands: false }, seeded(10));
+    const r = dealCards(table, seeded(11));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.phase).toBe('turn');
+    expect(r.state.players.every((p) => p.hand.length === 5)).toBe(true);
+    expect(topCard(r.state).value).toMatch(/^\d$/);
+    expect(totalCards(r.state)).toBe(108);
+    expect(r.state.events.some((e) => e.type === 'roundStart')).toBe(true);
+    expect(dealCards(r.state).ok).toBe(false);
+  });
+
+  it('shuffling the deck only reorders the draw pile', () => {
+    const s = createGame(players(3), { startCards: 7, targetScore: 500, shuffleHands: false }, seeded(20));
+    const r = shuffleDeck(s, 0, seeded(21));
+    if (!r.ok) throw new Error(r.error);
+    const ids = (cards: Card[]) => cards.map((c) => c.id).sort((a, b) => a - b);
+    expect(ids(r.state.drawPile)).toEqual(ids(s.drawPile));
+    expect(r.state.drawPile.map((c) => c.id)).not.toEqual(s.drawPile.map((c) => c.id));
+    expect(r.state.players.map((p) => p.hand)).toEqual(s.players.map((p) => p.hand));
+    expect(topCard(r.state)).toEqual(topCard(s));
+    expect(r.state.turn).toBe(s.turn);
+    expect(r.state.turnId).toBe(s.turnId);
+    expect(r.state.events).toEqual([{ type: 'deckShuffled', seat: 0 }]);
+  });
+
+  it('a deck shuffled before the deal is the one dealt from', () => {
+    const table = createTable(players(2), { startCards: 3, targetScore: 500, shuffleHands: false }, seeded(30));
+    const shuffled = shuffleDeck(table, 0, seeded(31));
+    if (!shuffled.ok) throw new Error(shuffled.error);
+    const pile = shuffled.state.drawPile;
+    const r = dealCards(shuffled.state, seeded(32));
+    if (!r.ok) throw new Error(r.error);
+    // Cards are dealt one at a time from the top (end) of the shuffled pile.
+    const topSix = pile.slice(-6).reverse().map((c) => c.id);
+    const dealt = [0, 1, 2].flatMap((i) => [r.state.players[0].hand[i].id, r.state.players[1].hand[i].id]);
+    expect(dealt).toEqual(topSix);
+  });
+
+  it('the deck cannot be shuffled after the game ends', () => {
+    const s = setup([[card('red', '1')], [card('blue', '2')]], card('red', '5'));
+    const won = playCard(s, 0, s.players[0].hand[0].id);
+    if (!won.ok) throw new Error(won.error);
+    expect(shuffleDeck(won.state, 0).ok).toBe(false);
+  });
+
+  it('the dealing animation length grows with the deal but stays short', () => {
+    expect(dealAnimationMs(2, 7)).toBeLessThan(dealAnimationMs(4, 7));
+    expect(dealAnimationMs(10, 15)).toBeLessThan(6000);
   });
 });
 

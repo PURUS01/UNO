@@ -3,16 +3,18 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 import { runBotStep } from '../_shared/game/bot.ts';
-import { MAX_START_CARDS, MIN_START_CARDS } from '../_shared/game/deck.ts';
+import { dealAnimationMs, MAX_START_CARDS, MIN_START_CARDS } from '../_shared/game/deck.ts';
 import {
   callLastCard,
-  createGame,
+  createTable,
+  dealCards,
   drawCard,
   isLive,
   nextRound,
   pass,
   playCard,
   playCards,
+  shuffleDeck,
   takeCards,
   timeout,
   topCard,
@@ -95,7 +97,8 @@ function publicView(s: GameState) {
       score: p.score,
       calledLast: p.calledLast,
     })),
-    top: topCard(s),
+    // Before the deal there is no card face up yet.
+    top: s.discard.length > 0 ? topCard(s) : null,
     color: s.color,
     drawCount: s.drawPile.length,
     turn: s.turn,
@@ -136,14 +139,22 @@ function botTurn(s: GameState): GameState {
   return { ...s, events };
 }
 
-async function save(roomId: string, expected: number | null, s: GameState, meta: Meta, prev: GameRow | null) {
+/** extraMs: added to a new turn's time, e.g. so the first turn starts after the dealing animation. */
+async function save(
+  roomId: string,
+  expected: number | null,
+  s: GameState,
+  meta: Meta,
+  prev: GameRow | null,
+  extraMs = 0,
+) {
   let deadline: string | null = null;
   if (isLive(s)) {
     // Keep the running timer within a turn, unless a computer-covered player just came back.
     const sameTurn =
       prev && prev.state.turnId === s.turnId && prev.turn_deadline && !prev.state.players[s.turn]?.isBot;
-    if (s.players[s.turn].isBot) deadline = new Date(Date.now() + BOT_TURN_MS).toISOString();
-    else deadline = sameTurn ? prev.turn_deadline : new Date(Date.now() + TURN_MS).toISOString();
+    if (s.players[s.turn].isBot) deadline = new Date(Date.now() + BOT_TURN_MS + extraMs).toISOString();
+    else deadline = sameTurn ? prev.turn_deadline : new Date(Date.now() + TURN_MS + extraMs).toISOString();
   }
   const { data, error } = await admin.rpc('save_game_tx', {
     p_room: roomId,
@@ -224,7 +235,8 @@ async function startGame(uid: string, body: any) {
   if (error) throw error;
   if (!players || players.length < 2) throw new UserError('You need at least 2 players to start.');
 
-  const state = createGame(
+  // The table is set but nothing is dealt: the host taps Deal cards next.
+  const state = createTable(
     players.map((p) => ({ id: p.user_id, name: p.name, avatarColor: p.avatar_color, isBot: false })),
     room.settings,
   );
@@ -294,6 +306,7 @@ async function act(uid: string, body: any) {
     }
 
     let result: Result;
+    let extraMs = 0;
     switch (type) {
       case 'play': {
         const color = COLORS.includes(body.color) ? (body.color as Color) : undefined;
@@ -328,7 +341,19 @@ async function act(uid: string, body: any) {
         if (room.host_id !== uid) throw new UserError('Only the host can start a new game.');
         if (s.phase !== 'gameOver' && s.phase !== 'roundOver') return { ok: true };
         const players = s.players.map((p) => ({ id: p.id, name: p.name, avatarColor: p.avatarColor, isBot: !!meta.left?.[p.id] }));
-        result = { ok: true, state: createGame(players, s.settings) };
+        // Back to a set table; the host deals again.
+        result = { ok: true, state: createTable(players, s.settings) };
+        break;
+      }
+      case 'shuffleDeck':
+        if (room.host_id !== uid) throw new UserError('Only the host can shuffle the deck.');
+        result = shuffleDeck(s, seat);
+        break;
+      case 'deal': {
+        if (room.host_id !== uid) throw new UserError('Only the host can deal the cards.');
+        if (s.phase !== 'ready') return { ok: true };
+        result = dealCards(s);
+        if (result.ok) extraMs = dealAnimationMs(s.players.length, s.settings.startCards);
         break;
       }
       case 'resume':
@@ -361,7 +386,7 @@ async function act(uid: string, body: any) {
 
     if (!result.ok) throw new UserError(result.error);
     try {
-      const version = await save(room.id, row.version, result.state, meta, row);
+      const version = await save(room.id, row.version, result.state, meta, row, extraMs);
       return { ok: true, version };
     } catch (e) {
       if (!(e instanceof Conflict)) throw e;

@@ -35,7 +35,8 @@ export type PublicGame = {
     score: number;
     calledLast: boolean;
   }[];
-  top: Card;
+  /** Face-up card; null before the cards are dealt. */
+  top: Card | null;
   color: Color;
   drawCount: number;
   turn: number;
@@ -72,6 +73,8 @@ export type GameAction =
   | { type: 'playMany'; cardIds: number[]; color?: Color; target?: number }
   | { type: 'draw' }
   | { type: 'take' }
+  | { type: 'deal' }
+  | { type: 'shuffleDeck' }
   | { type: 'pass' }
   | { type: 'callLast' }
   | { type: 'nextRound' }
