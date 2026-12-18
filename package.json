@@ -8,6 +8,7 @@
     "@expo/ui": "~58.2.0",
     "@supabase/supabase-js": "2.120.1",
     "expo": "~58.1.4",
+    "expo-application": "~58.1.2",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.12",
@@ -51,7 +52,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest",
-    "sync-engine": "node scripts/sync-engine.mjs"
+    "sync-engine": "node scripts/sync-engine.mjs",
+    "release": "node scripts/release-android.mjs"
   },
   "private": true,
   "jest": {

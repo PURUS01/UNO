@@ -20,6 +20,7 @@ const ICONS = {
   join: 'M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5',
   book: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z',
   chevron: 'M9 6l6 6-6 6',
+  info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
 } as const;
 
 function Icon({ name, color, size = 22 }: { name: keyof typeof ICONS; color: string; size?: number }) {
@@ -115,6 +116,14 @@ export default function HomeScreen() {
                 {profile.name}
               </Text>
             </View>
+            <Pressable
+              onPress={() => router.push('/about')}
+              accessibilityRole="button"
+              accessibilityLabel="App info and updates"
+              hitSlop={8}
+              style={({ pressed }) => [styles.infoBtn, pressed && styles.editPressed]}>
+              <Icon name="info" color={Colors.text} size={20} />
+            </Pressable>
             <Pressable
               onPress={() => router.push('/welcome')}
               accessibilityRole="button"
@@ -222,6 +231,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 999,
+    backgroundColor: Colors.surfaceStrong,
+  },
+  infoBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.surfaceStrong,
   },
   editPressed: {
