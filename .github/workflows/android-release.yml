@@ -2,8 +2,8 @@
 # The app's "Check for updates" button looks at the newest Release.
 #
 # Start it with `npm run release -- 1.0.1 "What changed"`, which bumps the version,
-# tags the commit v1.0.1 and pushes the tag. It can also be run by hand from the
-# Actions tab for an existing tag.
+# tags the commit v1.0.1, pushes it and starts this workflow. It can also be run by
+# hand from the Actions tab for an existing tag.
 #
 # Needs these repository settings (Settings > Secrets and variables > Actions):
 #   secrets:   UNO_KEYSTORE_BASE64 (the .jks file, base64), UNO_KEYSTORE_PASSWORD
@@ -11,8 +11,6 @@
 name: Android release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
@@ -27,11 +25,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ github.event.inputs.tag }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ github.event.inputs.tag }}
 
       - name: Check the tag matches the app version
         run: |

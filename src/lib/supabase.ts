@@ -9,7 +9,9 @@ const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 
 export const supabase = createClient(url, publishableKey, {
   auth: {
-    storage: localStorage,
+    // On phones the import above provides localStorage. The release build also loads this
+    // file in Node (to prepare the web routes), where there is no storage to keep a session.
+    storage: typeof localStorage === 'undefined' ? undefined : localStorage,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

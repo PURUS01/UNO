@@ -3,9 +3,9 @@
 //   npm run release -- 1.0.1 "What changed in this version"
 //
 // Bumps the version in app.json, commits it, tags the commit v1.0.1 (the tag message is
-// the release notes) and pushes. GitHub Actions (.github/workflows/android-release.yml)
+// the release notes), pushes, and starts .github/workflows/android-release.yml. GitHub
 // then builds the signed APK and publishes it as a Release, which the app's
-// "Check for updates" button finds.
+// "Check for updates" button finds. Needs the GitHub CLI logged in (gh auth login).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -42,6 +42,10 @@ git('add', 'app.json');
 git('commit', '-m', `Release ${version}`);
 git('tag', '-a', tag, '-m', notes || `Version ${version}`);
 git('push', 'origin', 'HEAD', tag);
+execFileSync('gh', ['workflow', 'run', 'android-release.yml', '-R', 'PURUS01/UNO', '--ref', 'main', '-f', `tag=${tag}`], {
+  cwd: root,
+  stdio: 'inherit',
+});
 
 console.log(`\nPushed ${tag}. GitHub is building the APK: https://github.com/PURUS01/UNO/actions`);
 console.log('When it finishes, the app offers the update and the download link serves it:');
