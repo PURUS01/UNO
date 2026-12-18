@@ -1,97 +1,113 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
-import { PrimaryButton } from '@/components/primary-button';
 import { ScreenBackground } from '@/components/screen-background';
 import { ScreenHeader } from '@/components/screen-header';
+import { UpdateCard, type UpdateStep } from '@/components/update-card';
 import { APP_NAME, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { getProfile } from '@/lib/profile';
 import {
   checkForUpdate,
   currentBuild,
   currentVersion,
-  downloadUpdate,
-  formatSize,
   inExpoGo,
   LATEST_APK_URL,
   openInstaller,
+  startUpdateDownload,
+  UpdateError,
+  type UpdateFailure,
   type UpdateInfo,
 } from '@/lib/updates';
 
-type Check =
-  | { state: 'idle' }
-  | { state: 'checking' }
-  | { state: 'upToDate' }
-  | { state: 'available'; update: UpdateInfo }
-  | { state: 'error'; message: string };
+/** Result of the last "Check for updates", shown under the update card. */
+type Status = 'idle' | 'checking' | 'upToDate' | 'error';
 
-/** Getting the update into the app once one is found. */
-type Download =
-  | { step: 'idle' }
-  | { step: 'downloading'; progress: number }
-  | { step: 'downloaded'; fileUri: string }
-  | { step: 'failed'; message: string };
+const FAILURE_MESSAGES: Record<Exclude<UpdateFailure, 'cancelled'>, string> = {
+  stalled: 'The download stopped. Check your internet and try again.',
+  network: 'Check your internet and try again.',
+  mismatch: 'The download was not the real update, so it was deleted for your safety. Try again.',
+  unverified: 'This update cannot be checked, so it was not installed. Use the browser instead.',
+};
 
 export default function SettingsScreen() {
   const router = useRouter();
   const [profile, setProfile] = useState(getProfile);
   // Show the new name and color after editing them.
   useFocusEffect(useCallback(() => setProfile(getProfile()), []));
-  const [check, setCheck] = useState<Check>({ state: 'idle' });
-  const [download, setDownload] = useState<Download>({ step: 'idle' });
+
+  const [status, setStatus] = useState<Status>('idle');
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [step, setStep] = useState<UpdateStep>({ step: 'ready' });
+  const cancelDownload = useRef<(() => void) | null>(null);
   const version = currentVersion();
   const build = currentBuild();
 
+  // Look for an update quietly when Settings opens; the card appears if there is one.
+  useEffect(() => {
+    let alive = true;
+    checkForUpdate()
+      .then((found) => {
+        if (alive && found) setUpdate(found);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      cancelDownload.current?.();
+    };
+  }, []);
+
   async function runCheck() {
-    setCheck({ state: 'checking' });
-    setDownload({ step: 'idle' });
+    setStatus('checking');
     try {
-      const update = await checkForUpdate();
-      setCheck(update ? { state: 'available', update } : { state: 'upToDate' });
-    } catch (e) {
-      setCheck({ state: 'error', message: (e as Error).message || 'Something went wrong. Try again.' });
+      const found = await checkForUpdate();
+      setUpdate(found);
+      setStep({ step: 'ready' });
+      setStatus(found ? 'idle' : 'upToDate');
+    } catch {
+      setStatus('error');
     }
   }
 
-  /** Downloads the update here, with progress, then opens Android's Update screen. */
-  async function startDownload(url: string) {
+  /** Downloads the update inside the card, then opens Android's Update screen. */
+  async function startDownload(found: UpdateInfo) {
     if (inExpoGo) {
       // Expo Go cannot install apps, so hand the link to the browser.
-      openInBrowser(url);
+      openInBrowser(found.apkUrl);
       return;
     }
-    setDownload({ step: 'downloading', progress: 0 });
-    let fileUri: string;
+    setStep({ step: 'downloading', progress: 0 });
+    const download = startUpdateDownload(found, (progress) => setStep({ step: 'downloading', progress }));
+    cancelDownload.current = download.cancel;
     try {
-      fileUri = await downloadUpdate(url, (progress) => setDownload({ step: 'downloading', progress }));
-    } catch {
-      setDownload({ step: 'failed', message: 'The download did not finish. Check your internet and try again.' });
-      return;
+      const fileUri = await download.done;
+      setStep({ step: 'downloaded', fileUri });
+      install(fileUri);
+    } catch (e) {
+      const reason = e instanceof UpdateError ? e.reason : 'network';
+      setStep(reason === 'cancelled' ? { step: 'ready' } : { step: 'failed', message: FAILURE_MESSAGES[reason] });
+    } finally {
+      cancelDownload.current = null;
     }
-    setDownload({ step: 'downloaded', fileUri });
-    install(fileUri);
   }
 
   function install(fileUri: string) {
-    openInstaller(fileUri).catch(() =>
-      setDownload({ step: 'failed', message: 'Could not open the installer. Try again.' }),
-    );
+    openInstaller(fileUri).catch(() => setStep({ step: 'failed', message: 'Could not open the installer.' }));
   }
 
   function openInBrowser(url: string) {
-    Linking.openURL(url).catch(() =>
-      setDownload({ step: 'failed', message: 'Could not open the download. Try again.' }),
-    );
+    Linking.openURL(url).catch(() => setStep({ step: 'failed', message: 'Could not open the browser.' }));
   }
 
   function shareApp() {
     Share.share({ message: `Play ${APP_NAME} with me! Download the app here: ${LATEST_APK_URL}` }).catch(() => {});
   }
+
+  const busy = status === 'checking' || step.step === 'downloading';
 
   return (
     <ScreenBackground>
@@ -119,118 +135,49 @@ export default function SettingsScreen() {
           ) : null}
 
           <Animated.View entering={FadeInDown.delay(120).duration(400)} style={styles.panel}>
-            <View style={styles.panelHead}>
-              <Text style={styles.panelTitle}>App updates</Text>
-              <View style={styles.versionPill}>
-                <Text style={styles.versionText}>
-                  v{version}
-                  {build ? ` · build ${build}` : ''}
-                </Text>
-              </View>
-            </View>
+            <Text style={styles.panelTitle}>App updates</Text>
 
-            {check.state === 'idle' ? (
-              <Text style={styles.body}>See if a newer version of the app is ready to download.</Text>
+            {update ? (
+              <UpdateCard
+                update={update}
+                state={step}
+                onUpdate={() => startDownload(update)}
+                onNotNow={() => setUpdate(null)}
+                onCancel={() => cancelDownload.current?.()}
+                onInstall={install}
+                onBrowser={() => openInBrowser(update.apkUrl)}
+              />
             ) : null}
-            {check.state === 'checking' ? (
-              <View style={styles.row}>
-                <ActivityIndicator color={Colors.card.yellow} />
-                <Text style={styles.body}>Checking for updates…</Text>
-              </View>
-            ) : null}
-            {check.state === 'upToDate' ? (
-              <Animated.View entering={FadeIn} style={styles.row}>
-                <View style={[styles.badge, { backgroundColor: Colors.card.green }]}>
-                  <Text style={styles.badgeText}>✓</Text>
+
+            {status === 'upToDate' ? (
+              <Animated.View entering={FadeIn} style={styles.statusRow}>
+                <View style={styles.okDot}>
+                  <Text style={styles.okTick}>✓</Text>
                 </View>
                 <Text style={styles.body}>You have the latest version.</Text>
               </Animated.View>
             ) : null}
-            {check.state === 'error' ? (
-              <Animated.View entering={FadeIn}>
-                <Text style={styles.error}>{check.message}</Text>
-              </Animated.View>
-            ) : null}
-            {check.state === 'available' ? (
-              <Animated.View entering={FadeIn} style={styles.available}>
-                <View style={styles.row}>
-                  <View style={[styles.badge, { backgroundColor: Colors.card.yellow }]}>
-                    <Text style={styles.badgeText}>↑</Text>
-                  </View>
-                  <View style={styles.availableText}>
-                    <Text style={styles.availableTitle}>Version {check.update.version} is ready</Text>
-                    {check.update.sizeBytes ? (
-                      <Text style={styles.sizeText}>Update size: {formatSize(check.update.sizeBytes)}</Text>
-                    ) : null}
-                  </View>
-                </View>
-                {check.update.notes ? (
-                  <View style={styles.notes}>
-                    <Text style={styles.notesLabel}>What&apos;s new</Text>
-                    <Text style={styles.notesText}>{check.update.notes}</Text>
-                  </View>
-                ) : null}
-                {download.step === 'idle' ? (
-                  <>
-                    <PrimaryButton title="Download and install" onPress={() => startDownload(check.update.apkUrl)} />
-                    <Text style={styles.hint}>Your name and settings stay as they are.</Text>
-                  </>
-                ) : null}
-
-                {download.step === 'downloading' ? (
-                  <View style={styles.progressBlock} accessibilityLiveRegion="polite">
-                    <View style={styles.progressRow}>
-                      <Text style={styles.progressLabel}>Downloading update…</Text>
-                      <Text style={styles.progressPercent}>{Math.round(download.progress * 100)}%</Text>
-                    </View>
-                    <View
-                      style={styles.progressTrack}
-                      accessibilityRole="progressbar"
-                      accessibilityValue={{ min: 0, max: 100, now: Math.round(download.progress * 100) }}>
-                      <View style={[styles.progressFill, { width: `${Math.max(3, download.progress * 100)}%` }]} />
-                    </View>
-                    <Text style={styles.hint}>Keep the app open until it finishes.</Text>
-                  </View>
-                ) : null}
-
-                {download.step === 'downloaded' ? (
-                  <Animated.View entering={FadeIn} style={styles.available}>
-                    <Text style={styles.body}>
-                      Downloaded. Tap Update on the next screen to finish. The app restarts on the new version.
-                    </Text>
-                    <PrimaryButton title="Install update" onPress={() => install(download.fileUri)} />
-                    <Text style={styles.hint}>
-                      The first time, Android may ask you to allow installs from {APP_NAME}. Turn it on, then come back.
-                    </Text>
-                  </Animated.View>
-                ) : null}
-
-                {download.step === 'failed' ? (
-                  <Animated.View entering={FadeIn} style={styles.available}>
-                    <Text style={styles.error}>{download.message}</Text>
-                    <PrimaryButton title="Try again" onPress={() => startDownload(check.update.apkUrl)} />
-                    <Pressable
-                      onPress={() => openInBrowser(check.update.apkUrl)}
-                      accessibilityRole="button"
-                      hitSlop={8}
-                      style={styles.altLink}>
-                      <Text style={styles.altLinkText}>Download in the browser instead</Text>
-                    </Pressable>
-                  </Animated.View>
-                ) : null}
-              </Animated.View>
+            {status === 'error' ? (
+              <Text style={styles.error}>Could not check for updates. Check your internet and try again.</Text>
             ) : null}
 
-            {check.state !== 'available' ? (
-              <PrimaryButton
-                title={check.state === 'checking' ? 'Checking…' : 'Check for updates'}
+            <View style={styles.versionRow}>
+              <Text style={styles.versionLabel}>
+                Version {version}
+                {build ? ` (build ${build})` : ''}
+              </Text>
+              <Pressable
                 onPress={runCheck}
-                disabled={check.state === 'checking'}
-                variant={check.state === 'idle' ? 'primary' : 'ghost'}
-              />
-            ) : null}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                style={({ pressed }) => [styles.checkBtn, pressed && styles.checkBtnPressed, busy && styles.checkBtnOff]}>
+                {status === 'checking' ? <ActivityIndicator size="small" color={Colors.card.yellow} /> : null}
+                <Text style={styles.checkBtnText}>{status === 'checking' ? 'Checking…' : 'Check for updates'}</Text>
+              </Pressable>
+            </View>
             {inExpoGo ? (
-              <Text style={styles.hint}>You are testing in Expo Go, so updates only show in the installed app.</Text>
+              <Text style={styles.hint}>You are testing in Expo Go, so updates only install in the real app.</Text>
             ) : null}
           </Animated.View>
 
@@ -252,7 +199,7 @@ export default function SettingsScreen() {
           <Animated.View entering={FadeInDown.delay(320).duration(400)} style={styles.brandCard}>
             <Image source={require('../../assets/images/splash-icon.png')} style={styles.logo} contentFit="contain" />
             <Text style={styles.appName}>{APP_NAME}</Text>
-            <Text style={styles.versionText}>
+            <Text style={styles.versionLabel}>
               Version {version}
               {build ? ` (build ${build})` : ''}
             </Text>
@@ -290,17 +237,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     color: Colors.text,
   },
-  versionPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: Colors.surfaceStrong,
-  },
-  versionText: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: 13,
-    color: Colors.textMuted,
-  },
   panel: {
     gap: Spacing.md - 4,
     padding: Spacing.md + 2,
@@ -309,11 +245,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.line,
   },
-  panelHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
+  panelTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    color: Colors.text,
   },
   profileRow: {
     flexDirection: 'row',
@@ -343,11 +278,6 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     paddingHorizontal: 6,
   },
-  panelTitle: {
-    fontFamily: Fonts.display,
-    fontSize: 22,
-    color: Colors.text,
-  },
   body: {
     flexShrink: 1,
     fontFamily: Fonts.body,
@@ -355,58 +285,56 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: Colors.textMuted,
   },
-  row: {
+  statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm + 2,
   },
-  badge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  okDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Colors.card.green,
   },
-  badgeText: {
+  okTick: {
     fontFamily: Fonts.bodyBold,
-    fontSize: 15,
+    fontSize: 14,
     color: Colors.ink,
   },
-  available: {
-    gap: Spacing.md - 4,
+  versionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
   },
-  availableText: {
-    flexShrink: 1,
-    gap: 2,
-  },
-  sizeText: {
+  versionLabel: {
     fontFamily: Fonts.bodyBold,
-    fontSize: 13,
+    fontSize: 14,
     color: Colors.textMuted,
   },
-  availableTitle: {
-    flexShrink: 1,
-    fontFamily: Fonts.display,
-    fontSize: 20,
-    color: Colors.text,
-  },
-  notes: {
-    gap: 4,
-    padding: Spacing.md - 4,
+  checkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: Colors.line,
   },
-  notesLabel: {
+  checkBtnPressed: {
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  checkBtnOff: {
+    opacity: 0.5,
+  },
+  checkBtnText: {
     fontFamily: Fonts.bodyBold,
-    fontSize: 12,
-    color: Colors.card.yellow,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  notesText: {
-    fontFamily: Fonts.body,
     fontSize: 14,
-    lineHeight: 20,
     color: Colors.text,
   },
   hint: {
@@ -415,46 +343,6 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: Colors.textMuted,
     textAlign: 'center',
-  },
-  progressBlock: {
-    gap: Spacing.sm,
-  },
-  progressRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  progressLabel: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: 14,
-    color: Colors.text,
-  },
-  progressPercent: {
-    fontFamily: Fonts.display,
-    fontSize: 18,
-    color: Colors.card.yellow,
-    fontVariant: ['tabular-nums'],
-  },
-  progressTrack: {
-    height: 12,
-    borderRadius: 6,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(0,0,0,0.3)',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 6,
-    backgroundColor: Colors.card.yellow,
-  },
-  altLink: {
-    alignSelf: 'center',
-    paddingVertical: 4,
-  },
-  altLinkText: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: 13,
-    color: Colors.textMuted,
-    textDecorationLine: 'underline',
   },
   error: {
     fontFamily: Fonts.bodyBold,

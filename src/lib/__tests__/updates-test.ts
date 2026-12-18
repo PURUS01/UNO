@@ -1,6 +1,21 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { compareVersions } from '@/lib/updates';
+import { compareVersions, parseSums } from '@/lib/updates';
+
+describe('parseSums', () => {
+  const hash = 'A'.repeat(64);
+
+  it('reads sha256sum lines, in either mode, as lowercase', () => {
+    expect(parseSums(`${hash}  UNO.apk\n${'b'.repeat(64)} *other.apk\n`)).toEqual({
+      'UNO.apk': 'a'.repeat(64),
+      'other.apk': 'b'.repeat(64),
+    });
+  });
+
+  it('ignores anything that is not a checksum line', () => {
+    expect(parseSums(`not a sum\r\n${'c'.repeat(10)}  short.apk\r\n`)).toEqual({});
+  });
+});
 
 describe('compareVersions', () => {
   it('finds the newer version', () => {

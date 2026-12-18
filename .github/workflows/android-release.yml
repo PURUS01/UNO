@@ -84,13 +84,17 @@ jobs:
             -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
             -Pexpo.useLegacyPackaging=true
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/UNO.apk"
+          # The app checks the APK against this before installing an update.
+          cd "$GITHUB_WORKSPACE" && sha256sum UNO.apk > SHA256SUMS.txt
 
       - name: Keep the test APK
         if: ${{ !inputs.publish }}
         uses: actions/upload-artifact@v4
         with:
           name: UNO-test-apk
-          path: UNO.apk
+          path: |
+            UNO.apk
+            SHA256SUMS.txt
           retention-days: 7
 
       - name: Publish release
@@ -103,7 +107,7 @@ jobs:
           notes=$(git tag -l --format='%(contents)' "$TAG")
           [ -n "$notes" ] || notes="Version ${TAG#v}"
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" UNO.apk --clobber
+            gh release upload "$TAG" UNO.apk SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" UNO.apk --title "UNO ${TAG#v}" --notes "$notes" --latest
+            gh release create "$TAG" UNO.apk SHA256SUMS.txt --title "UNO ${TAG#v}" --notes "$notes" --latest
           fi

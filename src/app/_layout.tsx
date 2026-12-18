@@ -10,6 +10,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { IntroSplash } from '@/components/intro-splash';
 import { Colors } from '@/constants/theme';
+import { cleanUpUpdates } from '@/lib/updates';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -26,6 +27,9 @@ export default function RootLayout() {
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync();
   }, [loaded, error]);
+
+  // Remove update files already installed, so they do not take up storage.
+  useEffect(() => cleanUpUpdates(), []);
 
   if (!loaded && !error) return null;
 
