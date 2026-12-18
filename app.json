@@ -2,7 +2,7 @@
   "expo": {
     "name": "UNO",
     "slug": "UNO",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "uno",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.purus.uno",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#2A2458",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
