@@ -25,8 +25,15 @@
       ]
     },
     "web": {
-      "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "output": "single",
+      "favicon": "./assets/images/favicon.png",
+      "name": "UNO",
+      "shortName": "UNO",
+      "description": "Play UNO online with friends in private rooms.",
+      "themeColor": "#1E1A40",
+      "backgroundColor": "#120F26",
+      "display": "standalone",
+      "orientation": "portrait"
     },
     "plugins": [
       "expo-router",
@@ -43,7 +50,8 @@
     ],
     "experiments": {
       "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": true,
+      "baseUrl": "/UNO"
     }
   }
 }

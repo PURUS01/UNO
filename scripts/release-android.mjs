@@ -46,7 +46,13 @@ execFileSync('gh', ['workflow', 'run', 'android-release.yml', '-R', 'PURUS01/UNO
   cwd: root,
   stdio: 'inherit',
 });
+// The website gets the same version.
+execFileSync('gh', ['workflow', 'run', 'web.yml', '-R', 'PURUS01/UNO', '--ref', 'main', '-f', `ref=${tag}`], {
+  cwd: root,
+  stdio: 'inherit',
+});
 
 console.log(`\nPushed ${tag}. GitHub is building the APK: https://github.com/PURUS01/UNO/actions`);
 console.log('When it finishes, the app offers the update and the download link serves it:');
 console.log('https://github.com/PURUS01/UNO/releases/latest/download/UNO.apk');
+console.log('The website updates too: https://purus01.github.io/UNO/');

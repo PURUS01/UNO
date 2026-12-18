@@ -1,4 +1,4 @@
-import Storage from 'expo-sqlite/kv-store';
+import { kv } from '@/lib/platform/kv';
 
 export type Profile = {
   name: string;
@@ -12,7 +12,7 @@ export const NAME_MAX = 16;
 
 export function getProfile(): Profile | null {
   try {
-    const raw = Storage.getItemSync(KEY);
+    const raw = kv.get(KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Profile;
     return parsed.name ? parsed : null;
@@ -22,11 +22,11 @@ export function getProfile(): Profile | null {
 }
 
 export function saveProfile(profile: Profile): void {
-  Storage.setItemSync(KEY, JSON.stringify(profile));
+  kv.set(KEY, JSON.stringify(profile));
 }
 
 export function clearProfile(): void {
-  Storage.removeItemSync(KEY);
+  kv.remove(KEY);
 }
 
 /** Returns an error message, or null when the name is fine. */

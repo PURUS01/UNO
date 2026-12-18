@@ -1,8 +1,9 @@
 import * as Application from 'expo-application';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Directory, File, Paths, type DownloadTask } from 'expo-file-system';
-import { getContentUriAsync } from 'expo-file-system/legacy';
-import { startActivityAsync } from 'expo-intent-launcher';
+import { Platform } from 'react-native';
+
+export { openInstaller } from '@/lib/platform/open-installer';
 
 /** Where new versions of the app are published (GitHub Releases, one APK per release). */
 export const RELEASES_REPO = 'PURUS01/UNO';
@@ -12,6 +13,11 @@ export const APK_NAME = 'UNO.apk';
 export const SUMS_NAME = 'SHA256SUMS.txt';
 /** Always points at the newest APK, so it can be shared as the download link. */
 export const LATEST_APK_URL = `https://github.com/${RELEASES_REPO}/releases/latest/download/${APK_NAME}`;
+/** The web version, for iPhones and anything with a browser. */
+export const WEB_URL = 'https://purus01.github.io/UNO/';
+
+/** Updates are downloaded and installed only in the Android app; the website updates itself. */
+export const canUpdateInApp = Platform.OS === 'android';
 
 /** Running inside Expo Go (development), where the app cannot update itself. */
 export const inExpoGo =
@@ -207,7 +213,7 @@ export function startUpdateDownload(
  * do not use up the phone's storage. Safe to call on every launch.
  */
 export function cleanUpUpdates(): void {
-  if (inExpoGo) return;
+  if (inExpoGo || !canUpdateInApp) return;
   try {
     // Where version 1.0.2 saved its download.
     const legacy = new File(Paths.cache, 'UNO-update.apk');
@@ -221,15 +227,4 @@ export function cleanUpUpdates(): void {
   } catch {
     // Only tidying up; never get in the player's way.
   }
-}
-
-/** Opens Android's "Update this app?" screen for a downloaded APK. */
-export async function openInstaller(fileUri: string): Promise<void> {
-  const contentUri = await getContentUriAsync(fileUri);
-  await startActivityAsync('android.intent.action.VIEW', {
-    data: contentUri,
-    type: 'application/vnd.android.package-archive',
-    // FLAG_GRANT_READ_URI_PERMISSION: lets the installer read the file.
-    flags: 1,
-  });
 }
