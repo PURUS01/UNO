@@ -1,5 +1,8 @@
 import * as Application from 'expo-application';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { File, Paths } from 'expo-file-system';
+import { getContentUriAsync } from 'expo-file-system/legacy';
+import { startActivityAsync } from 'expo-intent-launcher';
 
 /** Where new versions of the app are published (GitHub Releases, one APK per release). */
 export const RELEASES_REPO = 'PURUS01/UNO';
@@ -65,4 +68,35 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     notes: (release.body ?? '').trim(),
     apkUrl: apk?.browser_download_url ?? LATEST_APK_URL,
   };
+}
+
+/**
+ * Downloads the update inside the app (reporting progress from 0 to 1), then opens
+ * Android's installer for it. Android always asks the player to confirm with "Update";
+ * the first time it may also ask to allow installs from this app. Returns the downloaded
+ * file, so the installer can be opened again if the player closed it.
+ */
+export async function downloadUpdate(url: string, onProgress: (fraction: number) => void): Promise<string> {
+  const destination = new File(Paths.cache, 'UNO-update.apk');
+  if (destination.exists) destination.delete();
+  const task = File.createDownloadTask(url, destination, {
+    onProgress: ({ bytesWritten, totalBytes }) => {
+      if (totalBytes > 0) onProgress(Math.min(1, bytesWritten / totalBytes));
+    },
+  });
+  const file = await task.downloadAsync();
+  if (!file) throw new Error('The download stopped. Try again.');
+  onProgress(1);
+  return file.uri;
+}
+
+/** Opens Android's "Update this app?" screen for a downloaded APK. */
+export async function openInstaller(fileUri: string): Promise<void> {
+  const contentUri = await getContentUriAsync(fileUri);
+  await startActivityAsync('android.intent.action.VIEW', {
+    data: contentUri,
+    type: 'application/vnd.android.package-archive',
+    // FLAG_GRANT_READ_URI_PERMISSION: lets the installer read the file.
+    flags: 1,
+  });
 }

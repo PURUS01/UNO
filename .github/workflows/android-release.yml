@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to build, e.g. v1.0.0'
+        description: 'Tag to build, e.g. v1.0.0 (a branch name also works for a test build)'
         required: true
       publish:
         description: 'Publish as a GitHub Release (off: only build a test APK)'
@@ -36,6 +36,7 @@ jobs:
           ref: ${{ github.event.inputs.tag }}
 
       - name: Check the tag matches the app version
+        if: ${{ inputs.publish }}
         run: |
           version=$(node -p "require('./app.json').expo.version")
           if [ "v$version" != "$TAG" ]; then

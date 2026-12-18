@@ -8,7 +8,16 @@ import { PrimaryButton } from '@/components/primary-button';
 import { ScreenBackground } from '@/components/screen-background';
 import { ScreenHeader } from '@/components/screen-header';
 import { APP_NAME, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
-import { checkForUpdate, currentBuild, currentVersion, inExpoGo, LATEST_APK_URL, type UpdateInfo } from '@/lib/updates';
+import {
+  checkForUpdate,
+  currentBuild,
+  currentVersion,
+  downloadUpdate,
+  inExpoGo,
+  LATEST_APK_URL,
+  openInstaller,
+  type UpdateInfo,
+} from '@/lib/updates';
 
 type Check =
   | { state: 'idle' }
@@ -17,13 +26,22 @@ type Check =
   | { state: 'available'; update: UpdateInfo }
   | { state: 'error'; message: string };
 
+/** Getting the update into the app once one is found. */
+type Download =
+  | { step: 'idle' }
+  | { step: 'downloading'; progress: number }
+  | { step: 'downloaded'; fileUri: string }
+  | { step: 'failed'; message: string };
+
 export default function AboutScreen() {
   const [check, setCheck] = useState<Check>({ state: 'idle' });
+  const [download, setDownload] = useState<Download>({ step: 'idle' });
   const version = currentVersion();
   const build = currentBuild();
 
   async function runCheck() {
     setCheck({ state: 'checking' });
+    setDownload({ step: 'idle' });
     try {
       const update = await checkForUpdate();
       setCheck(update ? { state: 'available', update } : { state: 'upToDate' });
@@ -32,9 +50,34 @@ export default function AboutScreen() {
     }
   }
 
-  function download(url: string) {
+  /** Downloads the update here, with progress, then opens Android's Update screen. */
+  async function startDownload(url: string) {
+    if (inExpoGo) {
+      // Expo Go cannot install apps, so hand the link to the browser.
+      openInBrowser(url);
+      return;
+    }
+    setDownload({ step: 'downloading', progress: 0 });
+    let fileUri: string;
+    try {
+      fileUri = await downloadUpdate(url, (progress) => setDownload({ step: 'downloading', progress }));
+    } catch {
+      setDownload({ step: 'failed', message: 'The download did not finish. Check your internet and try again.' });
+      return;
+    }
+    setDownload({ step: 'downloaded', fileUri });
+    install(fileUri);
+  }
+
+  function install(fileUri: string) {
+    openInstaller(fileUri).catch(() =>
+      setDownload({ step: 'failed', message: 'Could not open the installer. Try again.' }),
+    );
+  }
+
+  function openInBrowser(url: string) {
     Linking.openURL(url).catch(() =>
-      setCheck({ state: 'error', message: 'Could not open the download. Try again.' }),
+      setDownload({ step: 'failed', message: 'Could not open the download. Try again.' }),
     );
   }
 
@@ -97,10 +140,54 @@ export default function AboutScreen() {
                     <Text style={styles.notesText}>{check.update.notes}</Text>
                   </View>
                 ) : null}
-                <PrimaryButton title="Download update" onPress={() => download(check.update.apkUrl)} />
-                <Text style={styles.hint}>
-                  When the download finishes, open it and tap Update. Your name and settings stay as they are.
-                </Text>
+                {download.step === 'idle' ? (
+                  <>
+                    <PrimaryButton title="Download and install" onPress={() => startDownload(check.update.apkUrl)} />
+                    <Text style={styles.hint}>Your name and settings stay as they are.</Text>
+                  </>
+                ) : null}
+
+                {download.step === 'downloading' ? (
+                  <View style={styles.progressBlock} accessibilityLiveRegion="polite">
+                    <View style={styles.progressRow}>
+                      <Text style={styles.progressLabel}>Downloading update…</Text>
+                      <Text style={styles.progressPercent}>{Math.round(download.progress * 100)}%</Text>
+                    </View>
+                    <View
+                      style={styles.progressTrack}
+                      accessibilityRole="progressbar"
+                      accessibilityValue={{ min: 0, max: 100, now: Math.round(download.progress * 100) }}>
+                      <View style={[styles.progressFill, { width: `${Math.max(3, download.progress * 100)}%` }]} />
+                    </View>
+                    <Text style={styles.hint}>Keep the app open until it finishes.</Text>
+                  </View>
+                ) : null}
+
+                {download.step === 'downloaded' ? (
+                  <Animated.View entering={FadeIn} style={styles.available}>
+                    <Text style={styles.body}>
+                      Downloaded. Tap Update on the next screen to finish. The app restarts on the new version.
+                    </Text>
+                    <PrimaryButton title="Install update" onPress={() => install(download.fileUri)} />
+                    <Text style={styles.hint}>
+                      The first time, Android may ask you to allow installs from {APP_NAME}. Turn it on, then come back.
+                    </Text>
+                  </Animated.View>
+                ) : null}
+
+                {download.step === 'failed' ? (
+                  <Animated.View entering={FadeIn} style={styles.available}>
+                    <Text style={styles.error}>{download.message}</Text>
+                    <PrimaryButton title="Try again" onPress={() => startDownload(check.update.apkUrl)} />
+                    <Pressable
+                      onPress={() => openInBrowser(check.update.apkUrl)}
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      style={styles.altLink}>
+                      <Text style={styles.altLinkText}>Download in the browser instead</Text>
+                    </Pressable>
+                  </Animated.View>
+                ) : null}
               </Animated.View>
             ) : null}
 
@@ -245,6 +332,46 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: Colors.textMuted,
     textAlign: 'center',
+  },
+  progressBlock: {
+    gap: Spacing.sm,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
+  progressLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
+    color: Colors.text,
+  },
+  progressPercent: {
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    color: Colors.card.yellow,
+    fontVariant: ['tabular-nums'],
+  },
+  progressTrack: {
+    height: 12,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 6,
+    backgroundColor: Colors.card.yellow,
+  },
+  altLink: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+  },
+  altLinkText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.textMuted,
+    textDecorationLine: 'underline',
   },
   error: {
     fontFamily: Fonts.bodyBold,
