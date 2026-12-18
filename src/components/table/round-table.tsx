@@ -147,7 +147,11 @@ export function RoundTable({
                 <Text style={styles.drawCount}>{drawCount}</Text>
               </Pressable>
               {discard ? (
-                <View style={[styles.colorRing, { borderColor: Colors.card[currentColor] }]}>
+                <View
+                  style={[
+                    styles.colorRing,
+                    { borderColor: Colors.card[currentColor], boxShadow: `0 0 16px ${Colors.card[currentColor]}` },
+                  ]}>
                   <Animated.View key={discard.id} entering={ZoomIn.duration(260)}>
                     <PlayingCard color={discard.color} label={discard.label} width={pileW} />
                   </Animated.View>
@@ -159,6 +163,23 @@ export function RoundTable({
               )}
             </View>
             <View style={styles.infoRow}>
+              {/* The color to match now: after a wild card it differs from the card shown. */}
+              {discard ? (
+                <Animated.View
+                  key={currentColor}
+                  entering={ZoomIn.springify().damping(12)}
+                  accessible
+                  accessibilityLabel={`Color to match: ${currentColor}`}
+                  style={[
+                    styles.colorChip,
+                    { backgroundColor: `${Colors.card[currentColor]}33`, borderColor: Colors.card[currentColor] },
+                  ]}>
+                  <View style={[styles.colorDot, { backgroundColor: Colors.card[currentColor] }]} />
+                  <Text style={styles.colorChipText}>
+                    {currentColor[0].toUpperCase() + currentColor.slice(1)}
+                  </Text>
+                </Animated.View>
+              ) : null}
               <View style={styles.dirRow}>
                 <Animated.Text style={[styles.arrow, arrowStyle]}>{dir === 1 ? '↻' : '↺'}</Animated.Text>
                 <Text style={styles.dirText}>{dir === 1 ? 'Clockwise' : 'Counter-clockwise'}</Text>
@@ -293,6 +314,28 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyBold,
     fontSize: 12,
     color: Colors.card.yellow,
+  },
+  colorChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 6,
+    paddingRight: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1.5,
+  },
+  colorDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: Colors.cream,
+  },
+  colorChipText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 12,
+    color: Colors.text,
   },
   emptyRing: {
     borderColor: 'transparent',

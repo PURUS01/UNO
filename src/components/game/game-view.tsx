@@ -185,6 +185,11 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   let message: string | null = null;
   if (fadedEventId !== s.eventId) {
     for (const e of s.events) {
+      // A wild card: tell everyone which color to match now.
+      if (e.type === 'play' && e.card.color === 'wild') {
+        const who = e.seat === mySeat ? 'You' : (s.players[e.seat]?.name ?? 'Someone');
+        message = `${who} changed the color to ${cap(e.color)}!`;
+      }
       // Someone just got down to one card.
       if (e.type === 'lastCall') {
         bubbles[e.seat] = 'UNO!';
