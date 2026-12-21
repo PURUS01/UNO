@@ -17,23 +17,38 @@ type Props = {
   cardWidth: number;
 };
 
-/** One face-down card flying from the deck to a player, then fading into their seat. */
+/**
+ * One face-down card tossed from the deck to a player: it lifts off the deck, flies in an
+ * arc with a spin, then shrinks into their seat.
+ */
 function FlyingCard({ from, to, delay, width }: { from: Point; to: Point; delay: number; width: number }) {
   const t = useSharedValue(0);
 
   useEffect(() => {
-    t.set(withDelay(delay, withTiming(1, { duration: DEAL_FLY_MS, easing: Easing.out(Easing.cubic) })));
+    t.set(withDelay(delay, withTiming(1, { duration: DEAL_FLY_MS, easing: Easing.inOut(Easing.quad) })));
   }, [delay, t]);
+
+  // The arc bends up from the straight line, more for players further away.
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const ctrl = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - Math.min(140, dist * 0.35) };
+  // Cards to the left spin one way, cards to the right the other.
+  const spin = to.x < from.x ? -1 : 1;
 
   const style = useAnimatedStyle(() => {
     const p = t.get();
+    const q = 1 - p;
+    // Quadratic curve from the deck, bending through ctrl, to the seat.
+    const x = q * q * from.x + 2 * q * p * ctrl.x + p * p * to.x;
+    const y = q * q * from.y + 2 * q * p * ctrl.y + p * p * to.y;
+    // A quick lift off the deck, then smaller as it lands.
+    const scale = p < 0.15 ? 1 + (p / 0.15) * 0.18 : 1.18 - ((p - 0.15) / 0.85) * 0.7;
     return {
-      opacity: p === 0 ? 0 : p > 0.85 ? (1 - p) / 0.15 : 1,
+      opacity: p === 0 ? 0 : p > 0.88 ? (1 - p) / 0.12 : 1,
       transform: [
-        { translateX: from.x + (to.x - from.x) * p - width / 2 },
-        { translateY: from.y + (to.y - from.y) * p - width * 0.75 },
-        { rotate: `${p * 360}deg` },
-        { scale: 1 - p * 0.45 },
+        { translateX: x - width / 2 },
+        { translateY: y - width * 0.75 },
+        { rotate: `${spin * p * 540}deg` },
+        { scale },
       ],
     };
   });

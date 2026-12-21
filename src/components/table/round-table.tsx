@@ -4,13 +4,14 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
-  withSequence,
   withTiming,
   ZoomIn,
 } from 'react-native-reanimated';
 
 import { CardBack, PlayingCard } from '@/components/playing-card';
+import { ColorCallout } from '@/components/table/color-callout';
 import { DealAnimation } from '@/components/table/deal-animation';
+import { ShuffleAnimation, useDeckBounce } from '@/components/table/shuffle-animation';
 import { PlayerSeat, type SeatPlayer } from '@/components/table/player-seat';
 import { Colors, Fonts, type CardColor } from '@/constants/theme';
 import { avatarSizeFor, nextSeat, relativeSeat, seatPoint, type Direction } from '@/game/seating';
@@ -74,27 +75,8 @@ export function RoundTable({
   }, [dir, spin]);
   const arrowStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.get()}deg` }] }));
 
-  // Shuffle: the deck splits into two halves that slide apart and back together, twice.
-  const riffle = useSharedValue(0);
-  useEffect(() => {
-    if (shuffleKey < 0) return;
-    riffle.set(
-      withSequence(
-        withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }),
-        withTiming(0, { duration: 200, easing: Easing.in(Easing.quad) }),
-        withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }),
-        withTiming(0, { duration: 220, easing: Easing.in(Easing.quad) }),
-      ),
-    );
-  }, [shuffleKey, riffle]);
-  const pileWidth = Math.min(60, Math.max(40, box.w * 0.13));
-  const leftHalf = useAnimatedStyle(() => ({
-    transform: [{ translateX: -riffle.get() * pileWidth * 0.55 }, { rotate: `${-riffle.get() * 10}deg` }],
-  }));
-  const rightHalf = useAnimatedStyle(() => ({
-    transform: [{ translateX: riffle.get() * pileWidth * 0.55 }, { rotate: `${riffle.get() * 10}deg` }],
-  }));
-  const deckShake = useAnimatedStyle(() => ({ transform: [{ scale: 1 - riffle.get() * 0.06 }] }));
+  // Shuffle: the deck squeezes while cards riffle out of it, then bounces (see ShuffleAnimation).
+  const deckBounce = useDeckBounce(shuffleKey);
 
   function onLayout(e: LayoutChangeEvent) {
     const { width, height } = e.nativeEvent.layout;
@@ -122,8 +104,11 @@ export function RoundTable({
                 left: oval.cx - (oval.rx * 2 - size * 0.6) / 2,
                 top: oval.cy - (oval.ry * 2 - size * 0.4) / 2,
               },
+              // The table's edge shows the color to match.
+              discard ? { borderColor: `${Colors.card[currentColor]}99`, borderWidth: 3 } : null,
             ]}
           />
+
 
           <View style={[styles.center, { left: 0, right: 0, top: oval.cy - pileW * 1.05 }]}>
             <View style={styles.piles}>
@@ -134,15 +119,10 @@ export function RoundTable({
                 accessibilityLabel={`Draw a card, ${drawCount} left`}
                 style={({ pressed }) => [styles.drawPile, drawEnabled && styles.drawReady, pressed && styles.drawPressed]}>
                 <View>
-                  <Animated.View style={[styles.half, leftHalf]}>
+                  <Animated.View style={deckBounce}>
                     <CardBack width={pileW} />
                   </Animated.View>
-                  <Animated.View style={[styles.half, rightHalf]}>
-                    <CardBack width={pileW} />
-                  </Animated.View>
-                  <Animated.View style={deckShake}>
-                    <CardBack width={pileW} />
-                  </Animated.View>
+                  <ShuffleAnimation playKey={shuffleKey} width={pileW} />
                 </View>
                 <Text style={styles.drawCount}>{drawCount}</Text>
               </Pressable>
@@ -198,6 +178,9 @@ export function RoundTable({
               ) : null}
             </View>
           </View>
+
+          {/* A change of color is announced on the table, e.g. "RED!". */}
+          <ColorCallout color={currentColor} active={!!discard} y={oval.cy + pileW * 2.7} />
 
           {dealing ? (
             <DealAnimation
@@ -259,6 +242,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   drawPile: {
+    zIndex: 2,
     padding: 4,
     borderRadius: 12,
     borderWidth: 3,
