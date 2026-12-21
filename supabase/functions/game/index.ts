@@ -21,7 +21,7 @@ import {
 } from '../_shared/game/engine.ts';
 import { COLORS, EXTRA_CARDS, type Color, type ExtraCard, type GameEvent, type GameState, type Result, type Settings } from '../_shared/game/types.ts';
 
-const TURN_MS = 15_000;
+const TURN_MS = 30_000;
 /** How long a computer-played seat waits before moving, so everyone sees the turn go round. */
 const BOT_TURN_MS = 2_500;
 /** Missed turns in a row before the computer plays for that player. */

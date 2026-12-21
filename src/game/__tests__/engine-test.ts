@@ -89,10 +89,20 @@ describe('matching', () => {
     expect(canPlay(card('blue', '7'), [], 'red', top)).toBe(true);
     expect(canPlay(card('blue', '2'), [], 'red', top)).toBe(false);
   });
-  it('allows Wild Draw Four only without the current color', () => {
-    const w4 = card('wild', 'wild4');
-    expect(canPlay(w4, [w4, card('blue', '1')], 'red', top)).toBe(true);
-    expect(canPlay(w4, [w4, card('red', '1')], 'red', top)).toBe(false);
+  it('allows wild draw cards at any time, even holding the current color', () => {
+    for (const value of ['wild4', 'wild6', 'wild10'] as const) {
+      const w = card('wild', value);
+      expect(canPlay(w, [w, card('blue', '1')], 'red', top)).toBe(true);
+      expect(canPlay(w, [w, card('red', '1')], 'red', top)).toBe(true);
+    }
+  });
+
+  it('lets a player holding the current color put down a +4', () => {
+    const s = setup([[card('wild', 'wild4'), card('red', '1'), card('red', '2')], [card('green', '1')], [card('green', '2')]], card('red', '5'));
+    const r = playCard(s, 0, s.players[0].hand[0].id, 'blue');
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.state.pendingDraw).toBe(4);
+    expect(r.ok && r.state.color).toBe('blue');
   });
 });
 

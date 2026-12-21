@@ -82,7 +82,7 @@ export const WILD_CARDS: GuideCard[] = [
     color: 'wild',
     count: '4',
     effect: 'Choose the next color. The next player must take 4 cards (then they may still play a matching card or pass), or stack another +4 to pass the total on.',
-    tip: 'Only allowed when you have no card of the current color, except when stacking. Only a +4 can go on a +4.',
+    tip: 'Play it any time, even if you have the current color. Only a +4, +6 or +10 can go on a +4.',
     points: 50,
   },
 ];
@@ -146,7 +146,7 @@ export const SPECIAL_CARDS: (GuideCard & { short: string })[] = [
     short: 'Next player takes 6, or stacks a +6 or +10.',
     effect:
       'Choose the next color. When your turn ends, the next player must take 6 cards, or stack a +6 or +10 to pass the total on.',
-    tip: 'Only a +6 or +10 can go on a +6.',
+    tip: 'Play it any time, even if you have the current color. Only a +6 or +10 can go on a +6.',
     points: 50,
   },
   {
@@ -158,7 +158,7 @@ export const SPECIAL_CARDS: (GuideCard & { short: string })[] = [
     short: 'Next player takes 10, or stacks another +10.',
     effect:
       'Choose the next color. When your turn ends, the next player must take 10 cards, or stack another +10 to pass the total on.',
-    tip: 'The biggest draw card. Only a +10 can go on a +10.',
+    tip: 'The biggest draw card, playable any time. Only a +10 can go on a +10.',
     points: 50,
   },
   {

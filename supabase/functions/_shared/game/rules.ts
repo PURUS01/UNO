@@ -11,13 +11,12 @@ export function isWildDraw(value: CardValue): boolean {
 }
 
 /**
- * Wild, Shuffle Hands, Blank Wild and Swap Hands always fit. Wild draw cards (+4, +6, +10)
- * only fit when the hand has no card of the current color. Everything else matches by
- * color or by number/symbol.
+ * Every wild card fits at any time, including the wild draw cards (+4, +6, +10), even when
+ * the hand still holds the current color. Everything else matches by color or by
+ * number/symbol. (`hand` is kept for callers; no rule needs it now.)
  */
-export function canPlay(card: Card, hand: Card[], color: Color, top: Card): boolean {
-  if (card.color === 'wild' && !isWildDraw(card.value)) return true;
-  if (isWildDraw(card.value)) return !hand.some((c) => c.color === color);
+export function canPlay(card: Card, _hand: Card[], color: Color, top: Card): boolean {
+  if (card.color === 'wild') return true;
   return card.color === color || card.value === top.value;
 }
 
@@ -66,14 +65,13 @@ export type PlayContext = {
  * - Start of a turn or after drawing: normal matching.
  * - After the first card of a turn: only more of the same number (colors may change).
  *   Only one power card per turn, so nothing can be added after a power card.
- * Wild Draw Four normally needs no card of the current color, but not while stacking.
  */
 export function canPutDown(card: Card, hand: Card[], ctx: PlayContext): boolean {
   const power = drawPower(card.value);
   if (ctx.phase === 'turn' && ctx.pendingDraw > 0) return power > 0 && power >= ctx.pendingMin;
   if (ctx.phase !== 'played') return canPlay(card, hand, ctx.color, ctx.top);
   if (ctx.turnValue === null || isPowerCard(ctx.turnValue) || !sameKind(card.value, ctx.turnValue)) return false;
-  return !isWildDraw(card.value) || ctx.pendingDraw > 0 || canPlay(card, hand, ctx.color, ctx.top);
+  return true;
 }
 
 export function cardPoints(card: Card): number {

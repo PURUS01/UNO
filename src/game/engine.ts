@@ -3,7 +3,7 @@
  * changed. No React or device code here, so the same file can run on a server later.
  */
 import { buildDeck, decksFor, shuffle, type Rng } from './deck';
-import { canPutDown, cardPoints, drawPower, isNumber, isPowerCard, isWildDraw, stackHint, type PlayContext } from './rules';
+import { canPutDown, cardPoints, drawPower, isNumber, isPowerCard, stackHint, type PlayContext } from './rules';
 import { nextSeat } from './seating';
 import type { Card, Color, GameEvent, GameState, NewPlayer, Result, Settings } from './types';
 
@@ -245,9 +245,6 @@ export function playCard(
   if (!allowed(state, card, player.hand)) {
     if (facingDraw(state)) {
       return fail(`Take the ${state.pendingDraw} cards, or play ${stackHint(state.pendingMin ?? 0)} to pass them on.`);
-    }
-    if (isWildDraw(card.value) && state.phase !== 'played') {
-      return fail('Wild draw cards only work when you have no card of the current color.');
     }
     if (state.phase === 'played') {
       if (state.turnValue && isPowerCard(state.turnValue)) {

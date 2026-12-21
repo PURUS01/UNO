@@ -18,7 +18,7 @@ import { COLORS, type Card, type Color } from '@/game/types';
 import type { GameAction, HandRow } from '@/lib/online';
 import type { LiveGame } from '@/lib/use-room';
 
-const TURN_MS = 15000;
+const TURN_MS = 30000;
 const BUBBLE_MS = 1700;
 /** The Blank Wild rule stays up longer so everyone can read it. */
 const BLANK_RULE_MS = 4500;
