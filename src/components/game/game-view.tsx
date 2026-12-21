@@ -63,7 +63,7 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   const dealing = justDealt && dealShownId !== s.eventId;
   const dealMs = dealAnimationMs(s.players.length, s.settings.startCards);
   const top = s.top ?? NO_CARD;
-  const canPass = s.phase === 'drawn' || s.phase === 'played';
+  const canPass = (s.phase === 'drawn' || s.phase === 'played') && !s.awaitingColor;
   const myTurn = live && s.turn === mySeat && !dealing;
   const cards = [...(hand?.cards ?? [])].sort(
     (a, b) =>
@@ -186,7 +186,11 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   if (fadedEventId !== s.eventId) {
     for (const e of s.events) {
       // A wild card: tell everyone which color to match now.
-      if (e.type === 'play' && e.card.color === 'wild') {
+      if (e.type === 'play' && e.card.color === 'wild' && !(e.card.value === 'shuffle' && s.awaitingColor)) {
+        const who = e.seat === mySeat ? 'You' : (s.players[e.seat]?.name ?? 'Someone');
+        message = `${who} changed the color to ${cap(e.color)}!`;
+      }
+      if (e.type === 'colorChosen') {
         const who = e.seat === mySeat ? 'You' : (s.players[e.seat]?.name ?? 'Someone');
         message = `${who} changed the color to ${cap(e.color)}!`;
       }
@@ -256,7 +260,8 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   function onPlaySelected() {
     // A Wild in the selection needs a color first (the same color is used for every Wild).
     const wild = handCards.find((c) => selected.includes(c.id) && c.color === 'wild');
-    if (wild) setPicking(wild);
+    // Wild Shuffle Hands: shuffle first; the color is picked after seeing the new cards.
+    if (wild && wild.value !== 'shuffle') setPicking(wild);
     else playSelected();
   }
   function onPickColor(color: Color) {
@@ -289,6 +294,9 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
   else if (dealing) status = 'Dealing cards…';
   else if (!live) status = 'Round over';
   else if (me.isBot) status = 'You missed 3 turns, so the computer is playing for you.';
+  else if (s.awaitingColor && !dealing) {
+    status = myTurn ? 'Hands shuffled! Pick a color for your new cards.' : `${current.name} is choosing a color…`;
+  }
   else if (!myTurn && facingCards) status = `${current.name} must take ${pendingDraw} cards or stack ${stackHint}.`;
   else if (!myTurn) status = current.isBot ? `${current.name} is away. Playing for them…` : `${current.name} is playing…`;
   else if (selected.length > 0) {
@@ -425,6 +433,12 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
       </View>
 
       <ColorPicker visible={picking !== null} onPick={onPickColor} onCancel={() => setPicking(null)} />
+      {/* After Wild Shuffle Hands: pick the color with the new cards in view. */}
+      <ColorPicker
+        visible={myTurn && !!s.awaitingColor && picking === null && !busy}
+        message="Hands are shuffled. Pick a color for your new cards."
+        onPick={(color) => act({ type: 'chooseColor', color })}
+      />
 
       <GameModal
         visible={swapColor !== null}

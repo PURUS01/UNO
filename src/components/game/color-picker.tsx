@@ -8,12 +8,15 @@ import { COLORS, type Color } from '@/game/types';
 type Props = {
   visible: boolean;
   onPick: (color: Color) => void;
-  onCancel: () => void;
+  /** Leave out when a color must be picked (no Cancel button then). */
+  onCancel?: () => void;
+  /** Shown under the title, e.g. why the player is picking now. */
+  message?: string;
 };
 
-export function ColorPicker({ visible, onPick, onCancel }: Props) {
+export function ColorPicker({ visible, onPick, onCancel, message }: Props) {
   return (
-    <GameModal visible={visible} title="Pick a color" onRequestClose={onCancel}>
+    <GameModal visible={visible} title="Pick a color" message={message} onRequestClose={onCancel}>
       <View style={styles.grid}>
         {COLORS.map((c) => (
           <Pressable
@@ -26,7 +29,7 @@ export function ColorPicker({ visible, onPick, onCancel }: Props) {
           </Pressable>
         ))}
       </View>
-      <PrimaryButton title="Cancel" variant="ghost" onPress={onCancel} />
+      {onCancel ? <PrimaryButton title="Cancel" variant="ghost" onPress={onCancel} /> : null}
     </GameModal>
   );
 }

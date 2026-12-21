@@ -6,6 +6,7 @@ import { runBotStep } from '../_shared/game/bot.ts';
 import { dealAnimationMs, MAX_START_CARDS, MIN_START_CARDS } from '../_shared/game/deck.ts';
 import {
   callLastCard,
+  chooseColor,
   createTable,
   dealCards,
   drawCard,
@@ -107,6 +108,7 @@ function publicView(s: GameState) {
     turnValue: s.turnValue ?? null,
     pendingDraw: s.pendingDraw ?? 0,
     pendingMin: s.pendingMin ?? 0,
+    awaitingColor: s.awaitingColor ?? false,
     round: s.round,
     turnId: s.turnId,
     eventId: s.eventId,
@@ -361,6 +363,11 @@ async function act(uid: string, body: any) {
       case 'take':
         result = takeCards(s, seat);
         break;
+      case 'chooseColor': {
+        if (!COLORS.includes(body.color)) throw new UserError('Choose a color.');
+        result = chooseColor(s, seat, body.color as Color);
+        break;
+      }
       case 'callLast':
         result = callLastCard(s, seat);
         break;

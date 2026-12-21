@@ -83,6 +83,7 @@ function take(s: GameState, seat: number, count: number, rng: Rng): Card[] {
 }
 
 function advance(s: GameState, steps: number) {
+  s.awaitingColor = false;
   s.turn = nextSeat(s.turn, s.dir, s.players.length, steps);
   s.phase = 'turn';
   s.drawnCardId = null;
@@ -139,6 +140,7 @@ function dealRound(s: GameState, starter: number, rng: Rng, keepPile = false) {
   s.drawnCardId = null;
   s.pendingSteps = 1;
   s.turnValue = null;
+  s.awaitingColor = false;
   clearPending(s);
   s.winner = null;
   s.turnId++;
@@ -255,7 +257,9 @@ export function playCard(
     }
     return fail('That card does not match.');
   }
-  if (card.color === 'wild' && !chosenColor) return fail('Choose a color.');
+  // Wild Shuffle Hands may come without a color: it is chosen after seeing the new cards.
+  const colorLater = card.value === 'shuffle' && !chosenColor;
+  if (card.color === 'wild' && !chosenColor && !colorLater) return fail('Choose a color.');
   if (card.value === 'swap') {
     const t = opts.target;
     if (t === undefined || !Number.isInteger(t) || t === seat || t < 0 || t >= state.players.length) {
@@ -268,7 +272,7 @@ export function playCard(
   const p = s.players[seat];
   p.hand = p.hand.filter((c) => c.id !== cardId);
   s.discard.push(card);
-  s.color = card.color === 'wild' ? chosenColor! : card.color;
+  if (!colorLater) s.color = card.color === 'wild' ? chosenColor! : card.color;
   emit(s, { type: 'play', seat, card, color: s.color });
 
   if (!opts.more) p.calledLast = false;
@@ -368,6 +372,7 @@ export function playCard(
     return { ok: true, state: s };
   }
   // The turn stays with this player until they pass or their time runs out.
+  if (colorLater) s.awaitingColor = true;
   s.phase = 'played';
   s.drawnCardId = null;
   s.pendingSteps = steps;
@@ -424,6 +429,7 @@ export function pass(state: GameState, seat: number): Result {
   const err = checkTurn(state, seat);
   if (err) return fail(err);
   if (state.phase === 'turn') return fail('Play a card or draw one before passing.');
+  if (state.awaitingColor) return fail('Pick a color for your new cards first.');
   const s = begin(state);
   emit(s, { type: 'pass', seat });
   advance(s, s.phase === 'played' ? (s.pendingSteps ?? 1) : 1);
@@ -473,6 +479,10 @@ export function timeout(state: GameState, seat: number, rng: Rng = Math.random):
   if (err) return fail(err);
   if (facingDraw(state)) return takeCards(state, seat, rng, true);
   const s = begin(state);
+  if (s.awaitingColor) {
+    s.color = mostHeldColor(s.players[seat].hand);
+    emit(s, { type: 'colorChosen', seat, color: s.color });
+  }
   if (s.phase === 'turn') {
     const got = take(s, seat, 1, rng);
     emit(s, { type: 'draw', seat, count: got.length, reason: 'timeout' });
@@ -481,6 +491,25 @@ export function timeout(state: GameState, seat: number, rng: Rng = Math.random):
   }
   advance(s, s.phase === 'played' ? (s.pendingSteps ?? 1) : 1);
   return { ok: true, state: s };
+}
+
+/** After Wild Shuffle Hands: the player picks the color to match, having seen their new cards. */
+export function chooseColor(state: GameState, seat: number, color: Color): Result {
+  const err = checkTurn(state, seat);
+  if (err) return fail(err);
+  if (!state.awaitingColor) return fail('There is no color to choose now.');
+  const s = begin(state);
+  s.color = color;
+  s.awaitingColor = false;
+  emit(s, { type: 'colorChosen', seat, color });
+  return { ok: true, state: s };
+}
+
+/** The color a hand holds the most of (the first such color on a tie). */
+export function mostHeldColor(hand: Card[]): Color {
+  const counts: Record<Color, number> = { red: 0, yellow: 0, green: 0, blue: 0 };
+  for (const c of hand) if (c.color !== 'wild') counts[c.color]++;
+  return (Object.keys(counts) as Color[]).reduce((best, c) => (counts[c] > counts[best] ? c : best), 'red');
 }
 
 export function nextRound(state: GameState, rng: Rng = Math.random): Result {

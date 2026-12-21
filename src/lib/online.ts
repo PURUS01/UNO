@@ -48,6 +48,8 @@ export type PublicGame = {
   pendingDraw: number;
   /** Smallest draw card (2 or 4) that may be stacked on them. */
   pendingMin: number;
+  /** After Wild Shuffle Hands: the player whose turn it is picks the color now. */
+  awaitingColor?: boolean;
   round: number;
   turnId: number;
   eventId: number;
@@ -76,6 +78,7 @@ export type GameAction =
   | { type: 'deal' }
   | { type: 'shuffleDeck' }
   | { type: 'pass' }
+  | { type: 'chooseColor'; color: Color }
   | { type: 'callLast' }
   | { type: 'nextRound' }
   | { type: 'restart' }

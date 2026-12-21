@@ -74,6 +74,8 @@ export type GameEvent =
   | { type: 'blank'; seat: number; rule: string }
   | { type: 'reverse'; dir: Direction }
   | { type: 'shuffleHands' }
+  /** The player who played Wild Shuffle Hands picked the color after seeing their new cards. */
+  | { type: 'colorChosen'; seat: number; color: Color }
   /** The host shuffled the draw pile. */
   | { type: 'deckShuffled'; seat: number }
   | { type: 'lastCall'; seat: number }
@@ -93,6 +95,11 @@ export type GameState = {
   dir: Direction;
   phase: Phase;
   drawnCardId: number | null;
+  /**
+   * Wild Shuffle Hands was played without a color: the player picks one after the hands are
+   * shuffled (chooseColor). Until then they cannot pass. Missing in older saved games.
+   */
+  awaitingColor?: boolean;
   /** Seats to move when the turn ends: 2 after a Skip (and Reverse with 2 players), and so on. */
   pendingSteps: number;
   /** Value of the first card played this turn; extra cards must be the same kind. */

@@ -4,6 +4,7 @@ import { runBotStep } from '../bot';
 import { buildDeck, dealAnimationMs } from '../deck';
 import {
   callLastCard,
+  chooseColor,
   createGame,
   createTable,
   dealCards,
@@ -97,6 +98,24 @@ describe('matching', () => {
     }
   });
 
+  it('after taking +2 cards, a +4 can still be played while holding the current color', () => {
+    // Player 0 plays a blue +2; player 1 (holding blue cards and a +4) takes the 2 cards.
+    const s = setup(
+      [[card('blue', 'draw2'), card('red', '1')], [card('wild', 'wild4'), card('blue', '3'), card('blue', '4')], [card('green', '1')]],
+      card('blue', '5'),
+    );
+    const r = playAndPass(s, 0, s.players[0].hand[0].id);
+    if (!r.ok) throw new Error(r.error);
+    const took = takeCards(r.state, 1);
+    if (!took.ok) throw new Error(took.error);
+    expect(took.state.color).toBe('blue');
+    expect(took.state.players[1].hand.some((c) => c.color === 'blue')).toBe(true);
+    const w4 = took.state.players[1].hand.find((c) => c.value === 'wild4')!;
+    expect(playableCards(took.state, 1).map((c) => c.id)).toContain(w4.id);
+    const played = playCard(took.state, 1, w4.id, 'red');
+    expect(played.ok).toBe(true);
+  });
+
   it('lets a player holding the current color put down a +4', () => {
     const s = setup([[card('wild', 'wild4'), card('red', '1'), card('red', '2')], [card('green', '1')], [card('green', '2')]], card('red', '5'));
     const r = playCard(s, 0, s.players[0].hand[0].id, 'blue');
@@ -186,6 +205,74 @@ describe('action cards', () => {
     if (!r.ok) throw new Error(r.error);
     expect(totalCards(r.state)).toBe(before);
     expect(r.state.players.map((p) => p.hand.length).sort()).toEqual([2, 2, 2]);
+  });
+
+  describe('Shuffle Hands color, picked after the shuffle', () => {
+    const shuffleTable = () =>
+      setup(
+        [[card('wild', 'shuffle'), card('red', '1'), card('red', '2')], [card('blue', '1')], [card('green', '1'), card('green', '2'), card('green', '3')]],
+        card('red', '5'),
+      );
+
+    it('shuffles first and waits for the color', () => {
+      const s = shuffleTable();
+      const r = playCard(s, 0, s.players[0].hand[0].id);
+      if (!r.ok) throw new Error(r.error);
+      expect(r.state.awaitingColor).toBe(true);
+      expect(r.state.color).toBe('red');
+      expect(r.state.events.some((e) => e.type === 'shuffleHands')).toBe(true);
+    });
+
+    it('cannot pass before picking, then the picked color is the one to match', () => {
+      const s = shuffleTable();
+      let r = playCard(s, 0, s.players[0].hand[0].id);
+      if (!r.ok) throw new Error(r.error);
+      expect(pass(r.state, 0).ok).toBe(false);
+      expect(chooseColor(r.state, 1, 'blue').ok).toBe(false); // not their turn
+      r = chooseColor(r.state, 0, 'blue');
+      if (!r.ok) throw new Error(r.error);
+      expect(r.state.color).toBe('blue');
+      expect(r.state.awaitingColor).toBe(false);
+      expect(r.state.events).toContainEqual({ type: 'colorChosen', seat: 0, color: 'blue' });
+      expect(chooseColor(r.state, 0, 'green').ok).toBe(false); // only once
+      r = pass(r.state, 0);
+      expect(r.ok && r.state.turn).toBe(1);
+    });
+
+    it('picks the color they hold most of when time runs out', () => {
+      const s = shuffleTable();
+      let r = playCard(s, 0, s.players[0].hand[0].id);
+      if (!r.ok) throw new Error(r.error);
+      const counts: Record<string, number> = {};
+      for (const c of r.state.players[0].hand) counts[c.color] = (counts[c.color] ?? 0) + 1;
+      r = timeout(r.state, 0);
+      if (!r.ok) throw new Error(r.error);
+      expect(counts[r.state.color]).toBe(Math.max(...Object.values(counts)));
+      expect(r.state.awaitingColor).toBe(false);
+      expect(r.state.turn).toBe(1);
+    });
+
+    it('still accepts a color sent with the card (older app versions)', () => {
+      const s = shuffleTable();
+      const r = playCard(s, 0, s.players[0].hand[0].id, 'green');
+      if (!r.ok) throw new Error(r.error);
+      expect(r.state.color).toBe('green');
+      expect(r.state.awaitingColor).toBeFalsy();
+      expect(pass(r.state, 0).ok).toBe(true);
+    });
+
+    it('the computer player shuffles, picks a color and passes', () => {
+      // Shuffle Hands is the only card that matches, so the computer must play it.
+      let s = setup(
+        [[card('wild', 'shuffle'), card('blue', '1'), card('blue', '3')], [card('blue', '2')], [card('green', '1'), card('green', '2')]],
+        card('red', '5'),
+      );
+      s.players[0].isBot = true;
+      for (let i = 0; i < 5 && s.turn === 0; i++) s = runBotStep(s, 0, seeded(4));
+      expect(s.turn).toBe(1);
+      expect(s.awaitingColor).toBe(false);
+      expect(s.discard.at(-1)?.value).toBe('shuffle');
+    });
   });
 });
 

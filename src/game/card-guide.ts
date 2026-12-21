@@ -101,7 +101,7 @@ export const SPECIAL_CARDS: (GuideCard & { short: string })[] = [
     count: '1 per deck',
     short: 'Collects every hand and deals them out again.',
     effect:
-      "Collect every player's hand, shuffle them together and deal them out evenly, starting with the next player. Then choose the color.",
+      "Collect every player's hand, shuffle them together and deal them out evenly, starting with the next player. Then choose the color, after seeing your new cards.",
     tip: 'Great when someone is about to win.',
     points: 40,
   },

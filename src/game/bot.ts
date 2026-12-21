@@ -1,5 +1,5 @@
 import type { Rng } from './deck';
-import { callLastCard, drawCard, facingDraw, pass, playableCards, playCard, takeCards, timeout } from './engine';
+import { callLastCard, chooseColor, drawCard, facingDraw, pass, playableCards, playCard, takeCards, timeout } from './engine';
 import { nextSeat } from './seating';
 import { COLORS, type Card, type Color, type GameState } from './types';
 
@@ -7,6 +7,7 @@ export type BotAction =
   | { type: 'play'; cardId: number; color?: Color; callLast: boolean; target?: number }
   | { type: 'draw' }
   | { type: 'take' }
+  | { type: 'color'; color: Color }
   | { type: 'pass' };
 
 /** Kept for older games; calling no longer matters since UNO is automatic. */
@@ -22,6 +23,8 @@ function bestColor(hand: Card[], rng: Rng): Color {
 
 export function botDecide(s: GameState, seat: number, rng: Rng = Math.random): BotAction {
   const hand = s.players[seat].hand;
+  // After Wild Shuffle Hands: pick the color of the new hand.
+  if (s.awaitingColor) return { type: 'color', color: bestColor(hand, rng) };
   const options = playableCards(s, seat);
 
   if (options.length === 0) {
@@ -61,7 +64,8 @@ export function botDecide(s: GameState, seat: number, rng: Rng = Math.random): B
   return {
     type: 'play',
     cardId: best.id,
-    color: best.color === 'wild' ? bestColor(rest, rng) : undefined,
+    // Shuffle Hands gets its color after the shuffle, from the new hand.
+    color: best.color === 'wild' && best.value !== 'shuffle' ? bestColor(rest, rng) : undefined,
     callLast: hand.length === 2 && rng() < CALL_LAST_CHANCE,
     target: best.value === 'swap' ? fewest?.i : undefined,
   };
@@ -74,6 +78,7 @@ export function runBotStep(s: GameState, seat: number, rng: Rng = Math.random): 
   if (action.type === 'draw') result = drawCard(s, seat, rng);
   else if (action.type === 'take') result = takeCards(s, seat, rng);
   else if (action.type === 'pass') result = pass(s, seat);
+  else if (action.type === 'color') result = chooseColor(s, seat, action.color);
   else {
     let current = s;
     if (action.callLast) {
