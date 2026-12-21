@@ -15,6 +15,7 @@ import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { AvatarColorPicker } from '@/components/avatar-color-picker';
 import { CardFan } from '@/components/card-fan';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenBackground } from '@/components/screen-background';
@@ -31,6 +32,10 @@ export default function WelcomeScreen() {
   const [name, setName] = useState(saved?.name ?? '');
   const [color, setColor] = useState<string>(saved?.avatarColor ?? AvatarColors[0]);
   const [touched, setTouched] = useState(false);
+  const [moreColors, setMoreColors] = useState(false);
+  // Five quick colors; the last slot opens every color (and shows one picked from there).
+  const quick = AvatarColors.slice(0, 5);
+  const pickedOther = !quick.some((c) => c.toLowerCase() === color.toLowerCase());
 
   const error = validateName(name);
   const showError = touched && error;
@@ -101,7 +106,7 @@ export default function WelcomeScreen() {
 
                 <Text style={[styles.label, styles.colorLabel]}>Pick your color</Text>
                 <View style={styles.swatches}>
-                  {AvatarColors.map((c) => {
+                  {quick.map((c) => {
                     const selected = c === color;
                     return (
                       <Pressable
@@ -119,7 +124,40 @@ export default function WelcomeScreen() {
                       </Pressable>
                     );
                   })}
+                  <Pressable
+                    onPress={() => {
+                      setMoreColors(true);
+                      tap();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="More colors"
+                    hitSlop={6}
+                    style={[styles.swatchRing, pickedOther && styles.swatchRingOn]}>
+                    {pickedOther ? (
+                      <View style={[styles.swatch, { backgroundColor: color }]}>
+                        <Text style={styles.moreMark}>+</Text>
+                      </View>
+                    ) : (
+                      <View style={[styles.swatch, styles.rainbow]}>
+                        <View style={[styles.quad, { backgroundColor: Colors.card.red }]} />
+                        <View style={[styles.quad, { backgroundColor: Colors.card.yellow }]} />
+                        <View style={[styles.quad, { backgroundColor: Colors.card.blue }]} />
+                        <View style={[styles.quad, { backgroundColor: Colors.card.green }]} />
+                        <Text style={[styles.moreMark, styles.moreMarkOver]}>+</Text>
+                      </View>
+                    )}
+                  </Pressable>
                 </View>
+                <AvatarColorPicker
+                  visible={moreColors}
+                  color={color}
+                  name={name}
+                  onPick={(c) => {
+                    setColor(c);
+                    tap();
+                  }}
+                  onClose={() => setMoreColors(false)}
+                />
 
                 <PrimaryButton title="Let's play" onPress={submit} style={styles.cta} />
                 <Text style={styles.note}>No sign-up needed. You can change this later.</Text>
@@ -238,6 +276,29 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rainbow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    overflow: 'hidden',
+  },
+  quad: {
+    width: '50%',
+    height: '50%',
+  },
+  moreMark: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    lineHeight: 26,
+    color: '#FFFFFF',
+    textShadowColor: 'rgba(0,0,0,0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  moreMarkOver: {
+    position: 'absolute',
   },
   cta: {
     marginTop: Spacing.lg + 4,

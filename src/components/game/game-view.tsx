@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { canPutDown, cardLabel, isPowerCard, sameKind, stackHint as stackHintFor
 import { nextSeat, relativeSeat } from '@/game/seating';
 import { COLORS, type Card, type Color } from '@/game/types';
 import type { GameAction, HandRow } from '@/lib/online';
+import { announceUno } from '@/lib/sounds';
 import type { LiveGame } from '@/lib/use-room';
 
 const TURN_MS = 30000;
@@ -155,6 +156,18 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
     const t = setTimeout(() => setDealShownId(id), dealMs);
     return () => clearTimeout(t);
   }, [justDealt, s.eventId, dealMs]);
+
+  /* ---------- say "<name>, UNO!" out loud when someone gets down to one card ---------- */
+  // Only for moves made while watching, not for the last move shown when the screen opens.
+  const spokenEventId = useRef(s.eventId);
+  useEffect(() => {
+    if (s.eventId <= spokenEventId.current) return;
+    spokenEventId.current = s.eventId;
+    const seats = [...new Set(s.events.filter((e) => e.type === 'lastCall').map((e) => e.seat))];
+    if (seats.length === 0) return;
+    const names = seats.map((seat) => (seat === mySeat ? null : (s.players[seat]?.name ?? null)));
+    announceUno(names.includes(null) && names.length === 1 ? null : names.filter(Boolean).join(' and ') || null);
+  }, [s.eventId, s.events, s.players, mySeat]);
 
   /* ---------- hide event effects and errors after a moment ---------- */
   useEffect(() => {
