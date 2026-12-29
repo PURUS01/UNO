@@ -19,6 +19,7 @@ import { AvatarColorPicker } from '@/components/avatar-color-picker';
 import { CardFan } from '@/components/card-fan';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenBackground } from '@/components/screen-background';
+import { AvatarBuddyGroups, buddyFor } from '@/constants/avatar-buddies';
 import { APP_NAME, AvatarColors, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { getProfile, NAME_MAX, saveProfile, validateName } from '@/lib/profile';
 
@@ -33,9 +34,14 @@ export default function WelcomeScreen() {
   const [color, setColor] = useState<string>(saved?.avatarColor ?? AvatarColors[0]);
   const [touched, setTouched] = useState(false);
   const [moreColors, setMoreColors] = useState(false);
+  // Open the buddy tab that holds the saved buddy (Animals when there is none).
+  const [buddyTab, setBuddyTab] = useState(() =>
+    Math.max(0, AvatarBuddyGroups.findIndex((g) => g.buddies.some((b) => b.color.toLowerCase() === color.toLowerCase()))),
+  );
   // Five quick colors; the last slot opens every color (and shows one picked from there).
   const quick = AvatarColors.slice(0, 5);
-  const pickedOther = !quick.some((c) => c.toLowerCase() === color.toLowerCase());
+  // A buddy is shown in its own grid, not as an "other color".
+  const pickedOther = !quick.some((c) => c.toLowerCase() === color.toLowerCase()) && !buddyFor(color);
 
   const error = validateName(name);
   const showError = touched && error;
@@ -159,6 +165,56 @@ export default function WelcomeScreen() {
                   onClose={() => setMoreColors(false)}
                 />
 
+                <View style={[styles.buddyHead, styles.colorLabel]}>
+                  <Text style={[styles.label, styles.buddyHeadLabel]}>Or pick a cute buddy</Text>
+                  <Text style={styles.buddyHeadSection} numberOfLines={1}>
+                    {AvatarBuddyGroups[buddyTab].title}
+                  </Text>
+                </View>
+                {/* One icon tab per section, so all of them always fit on one row. */}
+                <View style={styles.tabs} accessibilityRole="tablist">
+                  {AvatarBuddyGroups.map((g, i) => {
+                    const on = i === buddyTab;
+                    return (
+                      <Pressable
+                        key={g.title}
+                        onPress={() => {
+                          setBuddyTab(i);
+                          tap();
+                        }}
+                        accessibilityRole="tab"
+                        accessibilityLabel={g.title}
+                        accessibilityState={{ selected: on }}
+                        style={({ pressed }) => [styles.tab, on && styles.tabOn, pressed && !on && styles.tabPressed]}>
+                        <Text style={[styles.tabIcon, !on && styles.tabIconOff]}>{g.icon}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <View style={styles.buddies}>
+                  {AvatarBuddyGroups[buddyTab].buddies.map((b) => {
+                    const selected = b.color.toLowerCase() === color.toLowerCase();
+                    return (
+                      <View key={b.color} style={styles.buddyCell}>
+                      <Pressable
+                        onPress={() => {
+                          setColor(b.color);
+                          tap();
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={b.name}
+                        hitSlop={4}
+                        style={({ pressed }) => [styles.swatchRing, selected && styles.swatchRingOn, pressed && styles.buddyPressed]}>
+                        <View style={[styles.swatch, styles.buddySwatch, { backgroundColor: b.color }]}>
+                          <Text style={styles.buddyEmoji}>{b.emoji}</Text>
+                        </View>
+                      </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+
                 <PrimaryButton title="Let's play" onPress={submit} style={styles.cta} />
                 <Text style={styles.note}>No sign-up needed. You can change this later.</Text>
               </Animated.View>
@@ -239,6 +295,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    // Lets the field shrink so the counter beside it stays inside the row.
+    minWidth: 0,
     height: '100%',
     fontFamily: Fonts.bodyBold,
     fontSize: 19,
@@ -278,6 +336,72 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  buddyHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  buddyHeadLabel: {
+    flexShrink: 1,
+  },
+  buddyHeadSection: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.card.yellow,
+  },
+  tabs: {
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+    marginBottom: Spacing.md,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  tabOn: {
+    backgroundColor: Colors.card.yellow,
+  },
+  tabPressed: {
+    backgroundColor: Colors.surfaceStrong,
+  },
+  tabIcon: {
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  tabIconOff: {
+    opacity: 0.6,
+  },
+  /** Always 6 per row (4 even rows), whatever the screen width. */
+  buddies: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: Spacing.sm,
+  },
+  buddyCell: {
+    width: `${100 / 6}%`,
+    alignItems: 'center',
+  },
+  buddySwatch: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+  },
+  buddyEmoji: {
+    fontSize: 22,
+    lineHeight: 28,
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  buddyPressed: {
+    transform: [{ scale: 0.92 }],
   },
   rainbow: {
     flexDirection: 'row',

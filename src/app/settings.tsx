@@ -129,7 +129,7 @@ iPhone or any browser: ${WEB_URL}`,
               <Pressable
                 onPress={() => router.push('/welcome')}
                 accessibilityRole="button"
-                accessibilityLabel="Edit your name and color"
+                accessibilityLabel="Edit your name and avatar"
                 style={({ pressed }) => [styles.profileRow, pressed && styles.linkPressed]}
               >
                 <Avatar name={profile.name} color={profile.avatarColor} size={52} />
@@ -137,7 +137,7 @@ iPhone or any browser: ${WEB_URL}`,
                   <Text style={styles.profileName} numberOfLines={1}>
                     {profile.name}
                   </Text>
-                  <Text style={styles.profileHint}>Change your name and color</Text>
+                  <Text style={styles.profileHint}>Change your name and avatar</Text>
                 </View>
                 <Text style={styles.chevron}>›</Text>
               </Pressable>

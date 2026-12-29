@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { buddyFor } from '@/constants/avatar-buddies';
 import { Fonts } from '@/constants/theme';
 
 type Props = {
@@ -8,7 +9,9 @@ type Props = {
   size?: number;
 };
 
+/** Round avatar: a cute buddy if the player picked one, otherwise their initial on their color. */
 export function Avatar({ name, color, size = 48 }: Props) {
+  const buddy = buddyFor(color);
   const initial = name.trim().charAt(0).toUpperCase() || '?';
   return (
     <View
@@ -16,7 +19,15 @@ export function Avatar({ name, color, size = 48 }: Props) {
         styles.circle,
         { width: size, height: size, borderRadius: size / 2, backgroundColor: color },
       ]}>
-      <Text style={[styles.initial, { fontSize: size * 0.48 }]}>{initial}</Text>
+      {buddy ? (
+        <Text
+          style={[styles.buddy, { fontSize: size * 0.56, lineHeight: size * 0.72 }]}
+          accessibilityLabel={buddy.name}>
+          {buddy.emoji}
+        </Text>
+      ) : (
+        <Text style={[styles.initial, { fontSize: size * 0.48 }]}>{initial}</Text>
+      )}
     </View>
   );
 }
@@ -27,6 +38,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 3,
     borderColor: 'rgba(255,255,255,0.85)',
+  },
+  buddy: {
+    textAlign: 'center',
+    includeFontPadding: false,
   },
   initial: {
     fontFamily: Fonts.display,
