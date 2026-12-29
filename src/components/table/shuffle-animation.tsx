@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -19,6 +19,10 @@ import { Colors } from '@/constants/theme';
 const CARDS = 8;
 const SPLIT_MS = 210;
 const MERGE_MS = 230;
+/** The riffle: two splits and merges, the last card leaving 3 * 45 + 22 ms after the first. */
+const RIFFLE_MS = 2 * (SPLIT_MS + MERGE_MS) + 3 * 45 + 22;
+/** Riffle, flash and its spring settling; after this the sprites are removed. */
+const TOTAL_MS = RIFFLE_MS + 140 + 1200;
 
 type Props = {
   /** Changes each time the deck is shuffled; -1 plays nothing. */
@@ -65,11 +69,10 @@ function RiffleCard({ index, width, playKey }: { index: number; width: number; p
 function useFinish(playKey: number, done: SharedValue<number>) {
   useEffect(() => {
     if (playKey < 0) return;
-    const riffle = 2 * (SPLIT_MS + MERGE_MS) + 3 * 45 + 22;
     done.set(0);
     done.set(
       withDelay(
-        riffle,
+        RIFFLE_MS,
         withSequence(withTiming(1, { duration: 140 }), withSpring(0, { damping: 8, stiffness: 160 })),
       ),
     );
@@ -82,15 +85,25 @@ function useFinish(playKey: number, done: SharedValue<number>) {
  */
 export function ShuffleAnimation({ playKey, width }: Props) {
   const reduceMotion = useReducedMotion();
+  // The shuffle being shown. It stays until it finishes, even if playKey goes back to -1
+  // because another move came in. The sprites are only mounted while it plays.
+  const [play, setPlay] = useState({ key: -1, done: true });
+  if (playKey >= 0 && playKey !== play.key) setPlay({ key: playKey, done: false });
+  useEffect(() => {
+    if (play.done) return;
+    const t = setTimeout(() => setPlay((p) => (p === play ? { ...p, done: true } : p)), TOTAL_MS);
+    return () => clearTimeout(t);
+  }, [play]);
+
   const done = useSharedValue(0);
-  useFinish(playKey, done);
+  useFinish(play.key, done);
 
   const flash = useAnimatedStyle(() => ({
     opacity: done.get() * 0.9,
     transform: [{ scale: 1 + done.get() * 0.12 }],
   }));
 
-  if (reduceMotion) return null;
+  if (reduceMotion || play.done) return null;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Animated.View
@@ -101,7 +114,7 @@ export function ShuffleAnimation({ playKey, width }: Props) {
         ]}
       />
       {Array.from({ length: CARDS }, (_, i) => (
-        <RiffleCard key={i} index={i} width={width} playKey={playKey} />
+        <RiffleCard key={i} index={i} width={width} playKey={play.key} />
       ))}
     </View>
   );
@@ -112,12 +125,11 @@ export function useDeckBounce(playKey: number) {
   const bounce = useSharedValue(0);
   useEffect(() => {
     if (playKey < 0) return;
-    const riffle = 2 * (SPLIT_MS + MERGE_MS) + 3 * 45 + 22;
     bounce.set(0);
     bounce.set(
       withSequence(
         withTiming(-1, { duration: SPLIT_MS }),
-        withDelay(riffle - 2 * SPLIT_MS, withTiming(0, { duration: SPLIT_MS })),
+        withDelay(RIFFLE_MS - 2 * SPLIT_MS, withTiming(0, { duration: SPLIT_MS })),
         withTiming(1, { duration: 120 }),
         withSpring(0, { damping: 6, stiffness: 180 }),
       ),

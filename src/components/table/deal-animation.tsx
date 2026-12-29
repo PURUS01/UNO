@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { memo, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
@@ -17,11 +17,16 @@ type Props = {
   cardWidth: number;
 };
 
+type Flight = { fromX: number; fromY: number; toX: number; toY: number; delay: number; width: number };
+
 /**
  * One face-down card tossed from the deck to a player: it lifts off the deck, flies in an
  * arc with a spin, then shrinks into their seat.
+ *
+ * Takes plain numbers and is memoized, so the table re-rendering mid-deal (new point
+ * objects each time) does not re-render every card or re-register its animation.
  */
-function FlyingCard({ from, to, delay, width }: { from: Point; to: Point; delay: number; width: number }) {
+const FlyingCard = memo(function FlyingCard({ fromX, fromY, toX, toY, delay, width }: Flight) {
   const t = useSharedValue(0);
 
   useEffect(() => {
@@ -29,17 +34,18 @@ function FlyingCard({ from, to, delay, width }: { from: Point; to: Point; delay:
   }, [delay, t]);
 
   // The arc bends up from the straight line, more for players further away.
-  const dist = Math.hypot(to.x - from.x, to.y - from.y);
-  const ctrl = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - Math.min(140, dist * 0.35) };
+  const dist = Math.hypot(toX - fromX, toY - fromY);
+  const ctrlX = (fromX + toX) / 2;
+  const ctrlY = (fromY + toY) / 2 - Math.min(140, dist * 0.35);
   // Cards to the left spin one way, cards to the right the other.
-  const spin = to.x < from.x ? -1 : 1;
+  const spin = toX < fromX ? -1 : 1;
 
   const style = useAnimatedStyle(() => {
     const p = t.get();
     const q = 1 - p;
     // Quadratic curve from the deck, bending through ctrl, to the seat.
-    const x = q * q * from.x + 2 * q * p * ctrl.x + p * p * to.x;
-    const y = q * q * from.y + 2 * q * p * ctrl.y + p * p * to.y;
+    const x = q * q * fromX + 2 * q * p * ctrlX + p * p * toX;
+    const y = q * q * fromY + 2 * q * p * ctrlY + p * p * toY;
     // A quick lift off the deck, then smaller as it lands.
     const scale = p < 0.15 ? 1 + (p / 0.15) * 0.18 : 1.18 - ((p - 0.15) / 0.85) * 0.7;
     return {
@@ -58,21 +64,21 @@ function FlyingCard({ from, to, delay, width }: { from: Point; to: Point; delay:
       <CardBack width={width} />
     </Animated.View>
   );
-}
+});
 
 /** Deals cards round the table one at a time, like a real dealer. */
 export function DealAnimation({ from, seats, perSeat, cardWidth }: Props) {
-  const flights: { key: number; to: Point; delay: number }[] = [];
+  const flights: (Flight & { key: number })[] = [];
   for (let round = 0; round < perSeat; round++) {
     seats.forEach((to, i) => {
       const k = round * seats.length + i;
-      flights.push({ key: k, to, delay: k * DEAL_STEP_MS });
+      flights.push({ key: k, fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, delay: k * DEAL_STEP_MS, width: cardWidth });
     });
   }
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {flights.map((f) => (
-        <FlyingCard key={f.key} from={from} to={f.to} delay={f.delay} width={cardWidth} />
+      {flights.map(({ key, ...f }) => (
+        <FlyingCard key={key} {...f} />
       ))}
     </View>
   );

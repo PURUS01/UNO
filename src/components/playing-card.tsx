@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { Colors, Fonts, type CardColor } from '@/constants/theme';
@@ -10,7 +11,8 @@ type Props = {
   style?: ViewStyle;
 };
 
-export function PlayingCard({ color, label, width = 80, style }: Props) {
+// Memoized: a hand re-renders on every move at the table, but its cards rarely change.
+export const PlayingCard = memo(function PlayingCard({ color, label, width = 80, style }: Props) {
   const height = width * 1.5;
   const fill = Colors.card[color];
   const isWild = color === 'wild';
@@ -58,10 +60,10 @@ export function PlayingCard({ color, label, width = 80, style }: Props) {
       <Text style={[styles.corner, styles.br, { fontSize: width * cornerScale }]}>{label}</Text>
     </View>
   );
-}
+});
 
 /** Face-down card, used for the draw pile and other players' hands. */
-export function CardBack({ width = 80, style }: { width?: number; style?: ViewStyle }) {
+export const CardBack = memo(function CardBack({ width = 80, style }: { width?: number; style?: ViewStyle }) {
   const height = width * 1.5;
   return (
     <View
@@ -85,7 +87,7 @@ export function CardBack({ width = 80, style }: { width?: number; style?: ViewSt
       <Text style={[styles.backMark, { fontSize: width * 0.2 }]}>UNO</Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   backMark: {
