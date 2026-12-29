@@ -10,6 +10,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { IntroSplash } from '@/components/intro-splash';
 import { Colors } from '@/constants/theme';
+import { OnlinePlayersProvider } from '@/lib/online-players';
 import { cleanUpUpdates } from '@/lib/updates';
 
 SplashScreen.preventAutoHideAsync();
@@ -34,6 +35,7 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
+    <OnlinePlayersProvider>
     <View style={styles.root}>
       <StatusBar style="light" />
       <Stack
@@ -45,6 +47,7 @@ export default function RootLayout() {
       />
       {intro ? <IntroSplash onDone={endIntro} /> : null}
     </View>
+    </OnlinePlayersProvider>
   );
 }
 

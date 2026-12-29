@@ -11,6 +11,7 @@ import { CardFan } from '@/components/card-fan';
 import { Glow } from '@/components/glow';
 import { ScreenBackground } from '@/components/screen-background';
 import { APP_NAME, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useOnlinePlayers } from '@/lib/online-players';
 import { getProfile } from '@/lib/profile';
 
 /* ---------- small line icons ---------- */
@@ -158,8 +159,15 @@ const STEPS = [
 export default function HomeScreen() {
   const router = useRouter();
   const [profile, setProfile] = useState(getProfile);
-  // Read again when coming back, e.g. after changing the name in Settings.
-  useFocusEffect(useCallback(() => setProfile(getProfile()), []));
+  const { refreshProfile } = useOnlinePlayers();
+  // Read again when coming back, e.g. after changing the name in Settings (also the name
+  // other players see online).
+  useFocusEffect(
+    useCallback(() => {
+      setProfile(getProfile());
+      refreshProfile();
+    }, [refreshProfile]),
+  );
 
   if (!profile) return <Redirect href="/welcome" />;
 

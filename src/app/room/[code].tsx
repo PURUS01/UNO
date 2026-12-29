@@ -9,6 +9,7 @@ import { Lobby } from '@/components/room/lobby';
 import { ScreenBackground } from '@/components/screen-background';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { joinRoom, leaveRoom, sendAction, startGame, type GameAction } from '@/lib/online';
+import { useOnlinePlayers } from '@/lib/online-players';
 import { useRoom } from '@/lib/use-room';
 
 function Message({ text, onHome }: { text: string; onHome: () => void }) {
@@ -26,6 +27,13 @@ export default function RoomScreen() {
   const [roomId, setRoomId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const { userId, room, players, game, hand } = useRoom(roomId);
+  const { setBusy } = useOnlinePlayers();
+
+  // While in a room you are not offered to others as available, and get no invites.
+  useEffect(() => {
+    setBusy(true);
+    return () => setBusy(false);
+  }, [setBusy]);
 
   // Joining is safe to repeat: if you are already in the room it just reconnects.
   useEffect(() => {

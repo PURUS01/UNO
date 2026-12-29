@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,6 +10,7 @@ import { ScreenHeader } from '@/components/screen-header';
 import { APP_NAME, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { SPECIAL_CARDS } from '@/game/card-guide';
 import type { Room, RoomPlayer } from '@/lib/online';
+import { INVITE_MS, useOnlinePlayers } from '@/lib/online-players';
 
 type Props = {
   room: Room;
@@ -25,6 +26,27 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
+  const { available, sendInvite } = useOnlinePlayers();
+  /** Players invited recently (user id → when), shown as "Invited" until the invite expires. */
+  const [invited, setInvited] = useState<Record<string, number>>({});
+  const inRoom = new Set(players.map((p) => p.user_id));
+  const canInvite = available.filter((p) => !inRoom.has(p.userId));
+  const roomFull = players.length >= room.max_players;
+
+  useEffect(() => {
+    const times = Object.values(invited);
+    if (times.length === 0) return;
+    const wait = Math.min(...times) + INVITE_MS - Date.now();
+    const t = setTimeout(() => {
+      setInvited((prev) => Object.fromEntries(Object.entries(prev).filter(([, at]) => Date.now() - at < INVITE_MS)));
+    }, Math.max(0, wait));
+    return () => clearTimeout(t);
+  }, [invited]);
+
+  function inviteOnline(userIdToInvite: string) {
+    sendInvite(userIdToInvite, room.code);
+    setInvited((prev) => ({ ...prev, [userIdToInvite]: Date.now() }));
+  }
   const isHost = room.host_id === userId;
   const others = players.length > 1;
   const enough = players.length >= MIN_TO_START;
@@ -115,6 +137,41 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
               </View>
             ))}
           </View>
+
+          {/* Players with the app open right now: invite them straight into this room. */}
+          {!roomFull ? (
+            <>
+              <View style={styles.listHead}>
+                <Text style={styles.listTitle}>Players online</Text>
+              </View>
+              {canInvite.length === 0 ? (
+                <Text style={styles.onlineEmpty}>No one else is online right now. Share the code instead.</Text>
+              ) : (
+                <View style={styles.list}>
+                  {canInvite.map((p) => {
+                    const sent = invited[p.userId] !== undefined;
+                    return (
+                      <Animated.View key={p.userId} entering={FadeInDown.duration(300)} layout={LinearTransition} style={styles.player}>
+                        <Avatar name={p.name} color={p.color} size={40} />
+                        <Text style={styles.playerName} numberOfLines={1}>
+                          {p.name}
+                        </Text>
+                        <Pressable
+                          onPress={() => inviteOnline(p.userId)}
+                          disabled={sent}
+                          accessibilityRole="button"
+                          accessibilityLabel={sent ? `${p.name} invited` : `Invite ${p.name}`}
+                          hitSlop={6}
+                          style={({ pressed }) => [styles.inviteBtn, sent && styles.inviteBtnSent, pressed && styles.inviteBtnPressed]}>
+                          <Text style={[styles.inviteText, sent && styles.inviteTextSent]}>{sent ? 'Invited' : 'Invite'}</Text>
+                        </Pressable>
+                      </Animated.View>
+                    );
+                  })}
+                </View>
+              )}
+            </>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -295,6 +352,31 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: Fonts.body,
     fontSize: 15,
+    color: Colors.textMuted,
+  },
+  onlineEmpty: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textMuted,
+  },
+  inviteBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: Colors.card.yellow,
+  },
+  inviteBtnSent: {
+    backgroundColor: Colors.surfaceStrong,
+  },
+  inviteBtnPressed: {
+    opacity: 0.8,
+  },
+  inviteText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
+    color: '#2A1D00',
+  },
+  inviteTextSent: {
     color: Colors.textMuted,
   },
   footer: {
