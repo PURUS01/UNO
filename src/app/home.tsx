@@ -63,7 +63,17 @@ function RoundButton({
   );
 }
 
-function ProfileCard({ name, color, onSettings }: { name: string; color: string; onSettings: () => void }) {
+function ProfileCard({
+  name,
+  color,
+  photo,
+  onSettings,
+}: {
+  name: string;
+  color: string;
+  photo?: string | null;
+  onSettings: () => void;
+}) {
   return (
     <LinearGradient
       // The player's own color tints the card.
@@ -74,7 +84,7 @@ function ProfileCard({ name, color, onSettings }: { name: string; color: string;
       style={[styles.profile, { borderColor: `${color}66` }]}>
       <View>
         <View style={[styles.avatarRing, { borderColor: color }]}>
-          <Avatar name={name} color={color} size={50} />
+          <Avatar name={name} color={color} photo={photo} size={50} />
         </View>
         <View style={styles.onlineDot} />
       </View>
@@ -183,6 +193,7 @@ export default function HomeScreen() {
             <ProfileCard
               name={profile.name}
               color={profile.avatarColor}
+              photo={profile.photo?.url}
               onSettings={() => router.push('/settings')}
             />
           </Animated.View>

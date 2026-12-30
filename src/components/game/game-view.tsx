@@ -18,6 +18,7 @@ import { canPutDown, cardLabel, isPowerCard, sameKind, stackHint as stackHintFor
 import { nextSeat, relativeSeat } from '@/game/seating';
 import { COLORS, type Card, type Color } from '@/game/types';
 import type { GameAction, HandRow } from '@/lib/online';
+import { getProfile } from '@/lib/profile';
 import { announceUno } from '@/lib/sounds';
 import type { LiveGame, ShownEmote } from '@/lib/use-room';
 
@@ -47,6 +48,7 @@ type Props = {
 
 export function GameView({ game, hand, userId, isHost, onAction, onLeave, emotes, onEmote }: Props) {
   const [emoteTray, setEmoteTray] = useState(false);
+  const [myPhoto] = useState(() => getProfile()?.photo?.url);
   const s = game.row.state;
   const [picking, setPicking] = useState<Card | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -305,6 +307,8 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave, emotes
     seat: i,
     name: p.name,
     color: p.avatarColor,
+    userId: p.id,
+    photo: i === mySeat ? myPhoto : undefined,
     cardCount: p.cardCount,
     offline: p.isBot,
     bubble: bubbles[i],

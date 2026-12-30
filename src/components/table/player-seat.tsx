@@ -11,6 +11,10 @@ export type SeatPlayer = {
   seat: number;
   name: string;
   color: string;
+  /** Their user id, to show an uploaded photo. */
+  userId?: string;
+  /** Your own photo's URL, so it shows even offline. */
+  photo?: string | null;
   cardCount: number;
   offline?: boolean;
   /** Short speech bubble, e.g. "Last card!". */
@@ -66,7 +70,7 @@ export function PlayerSeat({
             {turnEndsAt !== null && <TurnTimer size={ring} totalMs={turnTotalMs} endsAt={turnEndsAt} />}
           </>
         )}
-        <Avatar name={player.name} color={player.color} size={size} />
+        <Avatar name={player.name} color={player.color} photo={player.photo} userId={player.userId} size={size} />
 
         {/* Card counts are private: only your own is shown. Others only show UNO at one card. */}
         {isYou ? (

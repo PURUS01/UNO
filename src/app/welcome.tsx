@@ -1,7 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { Image } from 'expo-image';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -21,7 +23,11 @@ import { PrimaryButton } from '@/components/primary-button';
 import { ScreenBackground } from '@/components/screen-background';
 import { AvatarBuddyGroups, buddyFor } from '@/constants/avatar-buddies';
 import { APP_NAME, AvatarColors, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { pickAndUploadPhoto, setMyPhoto, type Photo } from '@/lib/avatar-photo';
 import { getProfile, NAME_MAX, saveProfile, validateName } from '@/lib/profile';
+
+/** The last tab, after the buddy sections: upload your own photo. */
+const PHOTO_TAB = AvatarBuddyGroups.length;
 
 function tap() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
@@ -34,14 +40,45 @@ export default function WelcomeScreen() {
   const [color, setColor] = useState<string>(saved?.avatarColor ?? AvatarColors[0]);
   const [touched, setTouched] = useState(false);
   const [moreColors, setMoreColors] = useState(false);
-  // Open the buddy tab that holds the saved buddy (Animals when there is none).
+  /** Uploaded photo. Wins over the color and buddy while set. */
+  const [photo, setPhoto] = useState<Photo | null>(saved?.photo ?? null);
+  const [uploading, setUploading] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  // Open the photo tab if you use a photo, else the tab with your buddy (Animals when none).
   const [buddyTab, setBuddyTab] = useState(() =>
-    Math.max(0, AvatarBuddyGroups.findIndex((g) => g.buddies.some((b) => b.color.toLowerCase() === color.toLowerCase()))),
+    photo
+      ? PHOTO_TAB
+      : Math.max(0, AvatarBuddyGroups.findIndex((g) => g.buddies.some((b) => b.color.toLowerCase() === color.toLowerCase()))),
   );
+
+  /** Picking a color or buddy means you want that instead of your photo. */
+  function pickColor(c: string) {
+    setColor(c);
+    setPhoto(null);
+    setPhotoError(null);
+    tap();
+  }
+
+  async function choosePhoto() {
+    if (uploading) return;
+    setPhotoError(null);
+    setUploading(true);
+    try {
+      const picked = await pickAndUploadPhoto();
+      if (picked) {
+        setPhoto(picked);
+        if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      }
+    } catch (e) {
+      setPhotoError(e instanceof Error ? e.message : 'Could not use that photo.');
+    } finally {
+      setUploading(false);
+    }
+  }
   // Five quick colors; the last slot opens every color (and shows one picked from there).
   const quick = AvatarColors.slice(0, 5);
   // A buddy is shown in its own grid, not as an "other color".
-  const pickedOther = !quick.some((c) => c.toLowerCase() === color.toLowerCase()) && !buddyFor(color);
+  const pickedOther = !photo && !quick.some((c) => c.toLowerCase() === color.toLowerCase()) && !buddyFor(color);
 
   const error = validateName(name);
   const showError = touched && error;
@@ -54,7 +91,9 @@ export default function WelcomeScreen() {
       }
       return;
     }
-    saveProfile({ name: name.trim(), avatarColor: color });
+    saveProfile({ name: name.trim(), avatarColor: color, photo });
+    // Share the new photo with other players (or take the old one down), in the background.
+    if (photo?.path !== saved?.photo?.path) setMyPhoto(photo);
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
@@ -87,7 +126,7 @@ export default function WelcomeScreen() {
                 </Text>
 
                 <View style={[styles.inputRow, showError ? styles.inputRowError : null]}>
-                  <Avatar name={name} color={color} size={44} />
+                  <Avatar name={name} color={color} photo={photo?.url} size={44} />
                   <TextInput
                     value={name}
                     onChangeText={setName}
@@ -113,14 +152,11 @@ export default function WelcomeScreen() {
                 <Text style={[styles.label, styles.colorLabel]}>Pick your color</Text>
                 <View style={styles.swatches}>
                   {quick.map((c) => {
-                    const selected = c === color;
+                    const selected = !photo && c === color;
                     return (
                       <Pressable
                         key={c}
-                        onPress={() => {
-                          setColor(c);
-                          tap();
-                        }}
+                        onPress={() => pickColor(c)}
                         accessibilityRole="radio"
                         accessibilityState={{ selected }}
                         accessibilityLabel={`Color ${c}`}
@@ -158,17 +194,14 @@ export default function WelcomeScreen() {
                   visible={moreColors}
                   color={color}
                   name={name}
-                  onPick={(c) => {
-                    setColor(c);
-                    tap();
-                  }}
+                  onPick={pickColor}
                   onClose={() => setMoreColors(false)}
                 />
 
                 <View style={[styles.buddyHead, styles.colorLabel]}>
                   <Text style={[styles.label, styles.buddyHeadLabel]}>Or pick a cute buddy</Text>
                   <Text style={styles.buddyHeadSection} numberOfLines={1}>
-                    {AvatarBuddyGroups[buddyTab].title}
+                    {buddyTab === PHOTO_TAB ? 'My photo' : AvatarBuddyGroups[buddyTab].title}
                   </Text>
                 </View>
                 {/* One icon tab per section, so all of them always fit on one row. */}
@@ -190,17 +223,81 @@ export default function WelcomeScreen() {
                       </Pressable>
                     );
                   })}
+                  <Pressable
+                    onPress={() => {
+                      setBuddyTab(PHOTO_TAB);
+                      tap();
+                    }}
+                    accessibilityRole="tab"
+                    accessibilityLabel="My photo"
+                    accessibilityState={{ selected: buddyTab === PHOTO_TAB }}
+                    style={({ pressed }) => [
+                      styles.tab,
+                      buddyTab === PHOTO_TAB && styles.tabOn,
+                      pressed && buddyTab !== PHOTO_TAB && styles.tabPressed,
+                    ]}>
+                    <Text style={[styles.tabIcon, buddyTab !== PHOTO_TAB && styles.tabIconOff]}>📷</Text>
+                  </Pressable>
                 </View>
+                {buddyTab === PHOTO_TAB ? (
+                  <View>
+                    <View style={styles.photoPane}>
+                      <Pressable
+                        onPress={choosePhoto}
+                        disabled={uploading}
+                        accessibilityRole="button"
+                        accessibilityLabel={photo ? 'Change your photo' : 'Upload a photo'}
+                        style={({ pressed }) => [styles.photoBig, !photo && styles.photoEmpty, pressed && styles.buddyPressed]}>
+                        {photo ? (
+                          <Image source={{ uri: photo.url }} style={styles.photoImg} contentFit="cover" transition={150} />
+                        ) : (
+                          <Text style={styles.photoPlus}>📷</Text>
+                        )}
+                        {uploading ? (
+                          <View style={styles.photoBusy}>
+                            <ActivityIndicator color="#FFFFFF" />
+                          </View>
+                        ) : null}
+                      </Pressable>
+                      <View style={styles.photoSide}>
+                        <Text style={styles.photoTitle}>{photo ? 'Looking good!' : 'Use your own photo'}</Text>
+                        <Text style={styles.photoHint}>
+                          {uploading ? 'Uploading…' : 'Pick one from your phone. Players in your games will see it.'}
+                        </Text>
+                        <View style={styles.photoButtons}>
+                          <Pressable
+                            onPress={choosePhoto}
+                            disabled={uploading}
+                            accessibilityRole="button"
+                            style={({ pressed }) => [styles.photoBtn, styles.photoBtnMain, pressed && styles.buddyPressed, uploading && styles.photoBtnOff]}>
+                            <Text style={[styles.photoBtnText, styles.photoBtnMainText]}>{photo ? 'Change' : 'Upload photo'}</Text>
+                          </Pressable>
+                          {photo ? (
+                            <Pressable
+                              onPress={() => {
+                                setPhoto(null);
+                                tap();
+                              }}
+                              disabled={uploading}
+                              accessibilityRole="button"
+                              accessibilityLabel="Remove your photo"
+                              style={({ pressed }) => [styles.photoBtn, pressed && styles.buddyPressed]}>
+                              <Text style={styles.photoBtnText}>Remove</Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      </View>
+                    </View>
+                    {photoError ? <Text style={styles.error}>{photoError}</Text> : null}
+                  </View>
+                ) : (
                 <View style={styles.buddies}>
                   {AvatarBuddyGroups[buddyTab].buddies.map((b) => {
-                    const selected = b.color.toLowerCase() === color.toLowerCase();
+                    const selected = !photo && b.color.toLowerCase() === color.toLowerCase();
                     return (
                       <View key={b.color} style={styles.buddyCell}>
                       <Pressable
-                        onPress={() => {
-                          setColor(b.color);
-                          tap();
-                        }}
+                        onPress={() => pickColor(b.color)}
                         accessibilityRole="radio"
                         accessibilityState={{ selected }}
                         accessibilityLabel={b.name}
@@ -214,6 +311,7 @@ export default function WelcomeScreen() {
                     );
                   })}
                 </View>
+                )}
 
                 <PrimaryButton title="Let's play" onPress={submit} style={styles.cta} />
                 <Text style={styles.note}>No sign-up needed. You can change this later.</Text>
@@ -399,6 +497,88 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     textAlign: 'center',
     includeFontPadding: false,
+  },
+  photoPane: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.sm + 4,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+  },
+  photoBig: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    borderWidth: 3,
+    borderColor: Colors.cream,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceStrong,
+  },
+  photoEmpty: {
+    borderStyle: 'dashed',
+    borderColor: Colors.textMuted,
+  },
+  photoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  photoPlus: {
+    fontSize: 30,
+    lineHeight: 38,
+  },
+  photoBusy: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  photoSide: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  photoTitle: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.text,
+  },
+  photoHint: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: Colors.textMuted,
+  },
+  photoButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+    marginTop: 4,
+  },
+  photoBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.surfaceStrong,
+  },
+  photoBtnMain: {
+    backgroundColor: Colors.card.yellow,
+    borderColor: Colors.card.yellow,
+  },
+  photoBtnOff: {
+    opacity: 0.5,
+  },
+  photoBtnText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.text,
+  },
+  photoBtnMainText: {
+    color: '#2A1D00',
   },
   buddyPressed: {
     transform: [{ scale: 0.92 }],

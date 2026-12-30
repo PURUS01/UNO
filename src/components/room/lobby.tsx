@@ -118,7 +118,7 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
           <View style={styles.list}>
             {players.map((p) => (
               <Animated.View key={p.user_id} entering={FadeInDown.duration(300)} layout={LinearTransition} style={styles.player}>
-                <Avatar name={p.name} color={p.avatar_color} size={44} />
+                <Avatar name={p.name} color={p.avatar_color} userId={p.user_id} size={44} />
                 <Text style={styles.playerName} numberOfLines={1}>
                   {p.name}
                   {p.user_id === userId ? <Text style={styles.you}>  (you)</Text> : null}
@@ -152,7 +152,7 @@ export function Lobby({ room, players, userId, onStart, onLeave }: Props) {
                     const sent = invited[p.userId] !== undefined;
                     return (
                       <Animated.View key={p.userId} entering={FadeInDown.duration(300)} layout={LinearTransition} style={styles.player}>
-                        <Avatar name={p.name} color={p.color} size={40} />
+                        <Avatar name={p.name} color={p.color} userId={p.userId} size={40} />
                         <Text style={styles.playerName} numberOfLines={1}>
                           {p.name}
                         </Text>

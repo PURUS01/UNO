@@ -3,6 +3,8 @@ import { kv } from '@/lib/platform/kv';
 export type Profile = {
   name: string;
   avatarColor: string;
+  /** Uploaded photo, shown instead of the color or buddy. */
+  photo?: { path: string; url: string } | null;
 };
 
 const KEY = 'profile';

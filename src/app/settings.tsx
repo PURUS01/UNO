@@ -6,11 +6,12 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
-import { EmotePicker } from '@/components/emote-picker';
+import { EmoteFigure } from '@/components/emote-figure';
 import { ScreenBackground } from '@/components/screen-background';
 import { ScreenHeader } from '@/components/screen-header';
 import { UpdateCard, type UpdateStep } from '@/components/update-card';
 import { APP_NAME, Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { getMyEmotes } from '@/lib/emote-prefs';
 import { getProfile } from '@/lib/profile';
 import { setSoundsOn, soundsOn } from '@/lib/sounds';
 import {
@@ -41,8 +42,14 @@ const FAILURE_MESSAGES: Record<Exclude<UpdateFailure, 'cancelled'>, string> = {
 export default function SettingsScreen() {
   const router = useRouter();
   const [profile, setProfile] = useState(getProfile);
-  // Show the new name and color after editing them.
-  useFocusEffect(useCallback(() => setProfile(getProfile()), []));
+  const [emotes, setEmotes] = useState(getMyEmotes);
+  // Show the new name, avatar and emotes after editing them.
+  useFocusEffect(
+    useCallback(() => {
+      setProfile(getProfile());
+      setEmotes(getMyEmotes());
+    }, []),
+  );
 
   const [sounds, setSounds] = useState(soundsOn);
   const [status, setStatus] = useState<Status>('idle');
@@ -133,7 +140,7 @@ iPhone or any browser: ${WEB_URL}`,
                 accessibilityLabel="Edit your name and avatar"
                 style={({ pressed }) => [styles.profileRow, pressed && styles.linkPressed]}
               >
-                <Avatar name={profile.name} color={profile.avatarColor} size={52} />
+                <Avatar name={profile.name} color={profile.avatarColor} photo={profile.photo?.url} size={52} />
                 <View style={styles.profileText}>
                   <Text style={styles.profileName} numberOfLines={1}>
                     {profile.name}
@@ -146,7 +153,25 @@ iPhone or any browser: ${WEB_URL}`,
           ) : null}
 
           <Animated.View entering={FadeInDown.delay(30).duration(400)} style={styles.panel}>
-            <EmotePicker />
+            <Text style={styles.panelTitle}>Emotes</Text>
+            <Pressable
+              onPress={() => router.push('/emotes')}
+              accessibilityRole="button"
+              accessibilityLabel="Choose your emotes"
+              style={({ pressed }) => [styles.profileRow, pressed && styles.linkPressed]}>
+              <View style={styles.emoteBadge}>
+                {emotes[0] ? <EmoteFigure emote={emotes[0]} size={44} playing={false} /> : null}
+              </View>
+              <View style={styles.profileText}>
+                <Text style={styles.profileName} numberOfLines={1}>
+                  My emotes
+                </Text>
+                <Text style={styles.profileHint}>
+                  {emotes.length} picked · Choose the ones you send in games
+                </Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
           </Animated.View>
 
           <Animated.View entering={FadeInDown.delay(60).duration(400)} style={styles.panel}>
@@ -317,6 +342,17 @@ const styles = StyleSheet.create({
     padding: Spacing.sm + 2,
     borderRadius: 18,
     backgroundColor: 'rgba(0,0,0,0.18)',
+  },
+  emoteBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: Colors.card.yellow,
+    backgroundColor: '#0D0B1F',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
   profileText: {
     flex: 1,
