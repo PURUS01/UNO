@@ -97,10 +97,12 @@ export function useRoom(roomId: string | null): RoomLive {
     let channel: RealtimeChannel | null = null;
     let uid = '';
 
+    // Skip copies we already have (same version): reloading after a reconnect or when the
+    // app comes back would otherwise redraw the whole table for nothing.
     const applyGame = (row: GameRow) =>
-      setView((v) => (v.game && v.game.row.version > row.version ? v : { ...v, game: toLiveGame(row) }));
+      setView((v) => (v.game && v.game.row.version >= row.version ? v : { ...v, game: toLiveGame(row) }));
     const applyHand = (row: HandRow) =>
-      setView((v) => (v.hand && v.hand.version > row.version ? v : { ...v, hand: row }));
+      setView((v) => (v.hand && v.hand.version >= row.version ? v : { ...v, hand: row }));
 
     const loadPlayers = async () => {
       const { data } = await supabase
@@ -123,8 +125,8 @@ export function useRoom(roomId: string | null): RoomLive {
         ...v,
         room: room.data ?? null,
         players: players.data ?? v.players,
-        game: game.data && (!v.game || game.data.version >= v.game.row.version) ? toLiveGame(game.data) : v.game,
-        hand: hand.data && (!v.hand || hand.data.version >= v.hand.version) ? hand.data : v.hand,
+        game: game.data && (!v.game || game.data.version > v.game.row.version) ? toLiveGame(game.data) : v.game,
+        hand: hand.data && (!v.hand || hand.data.version > v.hand.version) ? hand.data : v.hand,
       }));
     };
 

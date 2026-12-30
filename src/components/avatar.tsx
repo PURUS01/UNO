@@ -13,10 +13,12 @@ type Props = {
   photo?: string | null;
   /** Another player's user id, to show the photo they uploaded. */
   userId?: string;
+  /** No border of its own, for places that draw their own ring around it. */
+  bare?: boolean;
 };
 
 /** Round avatar: the player's photo, else a cute buddy, else their initial on their color. */
-export function Avatar({ name, color, size = 48, photo, userId }: Props) {
+export function Avatar({ name, color, size = 48, photo, userId, bare }: Props) {
   const theirs = usePlayerPhoto(photo ? undefined : userId);
   const url = photo || theirs;
   const buddy = buddyFor(color);
@@ -26,6 +28,9 @@ export function Avatar({ name, color, size = 48, photo, userId }: Props) {
       style={[
         styles.circle,
         { width: size, height: size, borderRadius: size / 2, backgroundColor: color },
+        // With a photo, the ring around it shows the player's color.
+        url ? { borderColor: color } : null,
+        bare ? styles.bare : null,
       ]}>
       {url ? (
         <Image
@@ -56,6 +61,9 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: 'rgba(255,255,255,0.85)',
     overflow: 'hidden',
+  },
+  bare: {
+    borderWidth: 0,
   },
   photo: {
     ...StyleSheet.absoluteFill,

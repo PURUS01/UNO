@@ -51,8 +51,14 @@ export default function WelcomeScreen() {
       : Math.max(0, AvatarBuddyGroups.findIndex((g) => g.buddies.some((b) => b.color.toLowerCase() === color.toLowerCase()))),
   );
 
-  /** Picking a color or buddy means you want that instead of your photo. */
+  /** A color keeps your photo: it only tints the ring around it and your home card. */
   function pickColor(c: string) {
+    setColor(c);
+    tap();
+  }
+
+  /** Picking a buddy means you want the buddy instead of your photo. */
+  function pickBuddy(c: string) {
     setColor(c);
     setPhoto(null);
     setPhotoError(null);
@@ -78,7 +84,7 @@ export default function WelcomeScreen() {
   // Five quick colors; the last slot opens every color (and shows one picked from there).
   const quick = AvatarColors.slice(0, 5);
   // A buddy is shown in its own grid, not as an "other color".
-  const pickedOther = !photo && !quick.some((c) => c.toLowerCase() === color.toLowerCase()) && !buddyFor(color);
+  const pickedOther = !quick.some((c) => c.toLowerCase() === color.toLowerCase()) && !buddyFor(color);
 
   const error = validateName(name);
   const showError = touched && error;
@@ -152,7 +158,7 @@ export default function WelcomeScreen() {
                 <Text style={[styles.label, styles.colorLabel]}>Pick your color</Text>
                 <View style={styles.swatches}>
                   {quick.map((c) => {
-                    const selected = !photo && c === color;
+                    const selected = c === color;
                     return (
                       <Pressable
                         key={c}
@@ -297,7 +303,7 @@ export default function WelcomeScreen() {
                     return (
                       <View key={b.color} style={styles.buddyCell}>
                       <Pressable
-                        onPress={() => pickColor(b.color)}
+                        onPress={() => pickBuddy(b.color)}
                         accessibilityRole="radio"
                         accessibilityState={{ selected }}
                         accessibilityLabel={b.name}
@@ -314,7 +320,6 @@ export default function WelcomeScreen() {
                 )}
 
                 <PrimaryButton title="Let's play" onPress={submit} style={styles.cta} />
-                <Text style={styles.note}>No sign-up needed. You can change this later.</Text>
               </Animated.View>
             </View>
           </ScrollView>
@@ -606,12 +611,5 @@ const styles = StyleSheet.create({
   },
   cta: {
     marginTop: Spacing.lg + 4,
-  },
-  note: {
-    fontFamily: Fonts.body,
-    fontSize: 13,
-    color: Colors.textMuted,
-    textAlign: 'center',
-    marginTop: Spacing.md,
   },
 });

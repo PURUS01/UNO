@@ -84,7 +84,7 @@ function ProfileCard({
       style={[styles.profile, { borderColor: `${color}66` }]}>
       <View>
         <View style={[styles.avatarRing, { borderColor: color }]}>
-          <Avatar name={name} color={color} photo={photo} size={50} />
+          <Avatar name={name} color={color} photo={photo} size={50} bare />
         </View>
         <View style={styles.onlineDot} />
       </View>
