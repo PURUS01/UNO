@@ -6,6 +6,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { EmotePicker } from '@/components/emote-picker';
 import { ScreenBackground } from '@/components/screen-background';
 import { ScreenHeader } from '@/components/screen-header';
 import { UpdateCard, type UpdateStep } from '@/components/update-card';
@@ -143,6 +144,10 @@ iPhone or any browser: ${WEB_URL}`,
               </Pressable>
             </Animated.View>
           ) : null}
+
+          <Animated.View entering={FadeInDown.delay(30).duration(400)} style={styles.panel}>
+            <EmotePicker />
+          </Animated.View>
 
           <Animated.View entering={FadeInDown.delay(60).duration(400)} style={styles.panel}>
             <View style={styles.soundRow}>

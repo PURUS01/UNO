@@ -1,7 +1,8 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { EMOTE_COOLDOWN_MS, EMOTE_MS, isEmote, type Emote } from '@/constants/emotes';
 import { ensureSession, type GameRow, type HandRow, type Room, type RoomPlayer } from '@/lib/online';
 import { supabase } from '@/lib/supabase';
 
@@ -20,6 +21,18 @@ export type RoomView = {
   hand: HandRow | null;
 };
 
+/** An emote showing over a player's seat. `key` is new for every emote, so repeats animate again. */
+export type ShownEmote = { id: Emote; key: number };
+
+export type RoomLive = RoomView & {
+  /** Emotes showing right now, by player id. */
+  emotes: Record<string, ShownEmote>;
+  /** Sends an emote to everyone in the room. Returns false while on cooldown. */
+  sendEmote: (id: Emote) => boolean;
+};
+
+let emoteKey = 0;
+
 function toLiveGame(row: GameRow): LiveGame {
   // Use the server's own clock difference (deadline - saved time) so a phone with the
   // wrong time still shows the right countdown.
@@ -28,8 +41,55 @@ function toLiveGame(row: GameRow): LiveGame {
 }
 
 /** Loads a room and keeps it up to date with Supabase Realtime. */
-export function useRoom(roomId: string | null): RoomView {
+export function useRoom(roomId: string | null): RoomLive {
   const [view, setView] = useState<RoomView>({ userId: null, room: undefined, players: [], game: null, hand: null });
+  const [emotes, setEmotes] = useState<Record<string, ShownEmote>>({});
+  const channelRef = useRef<RealtimeChannel | null>(null);
+  const userIdRef = useRef('');
+  const lastSentRef = useRef(0);
+  /** When each player's last emote arrived, to ignore anyone flooding the table. */
+  const lastSeenRef = useRef<Record<string, number>>({});
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  /** Shows an emote over a player's seat, then clears it (unless a newer one replaced it). */
+  const showEmote = useCallback((from: string, id: Emote) => {
+    const key = ++emoteKey;
+    setEmotes((e) => ({ ...e, [from]: { id, key } }));
+    const timer = setTimeout(() => {
+      timersRef.current.delete(timer);
+      setEmotes((e) => {
+        if (e[from]?.key !== key) return e;
+        const next = { ...e };
+        delete next[from];
+        return next;
+      });
+    }, EMOTE_MS);
+    timersRef.current.add(timer);
+  }, []);
+
+  const sendEmote = useCallback(
+    (id: Emote) => {
+      const channel = channelRef.current;
+      const from = userIdRef.current;
+      const now = Date.now();
+      if (!channel || !from || now - lastSentRef.current < EMOTE_COOLDOWN_MS) return false;
+      lastSentRef.current = now;
+      // Broadcasts are not echoed back, so show your own emote straight away.
+      showEmote(from, id);
+      channel.send({ type: 'broadcast', event: 'emote', payload: { from, emote: id } }).catch(() => {});
+      return true;
+    },
+    [showEmote],
+  );
+
+  // Clear pending emote timers when leaving the screen.
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
 
   useEffect(() => {
     if (!roomId) return;
@@ -71,6 +131,7 @@ export function useRoom(roomId: string | null): RoomView {
     (async () => {
       uid = await ensureSession();
       if (!alive) return;
+      userIdRef.current = uid;
       setView((v) => ({ ...v, userId: uid }));
       await supabase.realtime.setAuth();
       channel = supabase
@@ -89,10 +150,19 @@ export function useRoom(roomId: string | null): RoomView {
           const row = p.new as HandRow & { room_id?: string };
           if (p.eventType !== 'DELETE' && row.room_id === roomId) applyHand(row);
         })
+        .on('broadcast', { event: 'emote' }, ({ payload }) => {
+          const from = payload?.from;
+          if (typeof from !== 'string' || !isEmote(payload?.emote) || from === uid) return;
+          const now = Date.now();
+          if (now - (lastSeenRef.current[from] ?? 0) < EMOTE_COOLDOWN_MS / 2) return;
+          lastSeenRef.current[from] = now;
+          showEmote(from, payload.emote);
+        })
         .subscribe((status) => {
           // Reload after (re)connecting so nothing missed while offline is lost.
           if (status === 'SUBSCRIBED') loadAll();
         });
+      channelRef.current = channel;
       loadAll();
     })().catch(() => {
       if (alive) setView((v) => ({ ...v, room: null }));
@@ -105,9 +175,10 @@ export function useRoom(roomId: string | null): RoomView {
     return () => {
       alive = false;
       appState.remove();
+      channelRef.current = null;
       if (channel) supabase.removeChannel(channel);
     };
-  }, [roomId]);
+  }, [roomId, showEmote]);
 
-  return view;
+  return { ...view, emotes, sendEmote };
 }

@@ -26,7 +26,7 @@ export default function RoomScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const [roomId, setRoomId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
-  const { userId, room, players, game, hand } = useRoom(roomId);
+  const { userId, room, players, game, hand, emotes, sendEmote } = useRoom(roomId);
   const { setBusy } = useOnlinePlayers();
 
   // While in a room you are not offered to others as available, and get no invites.
@@ -93,6 +93,8 @@ export default function RoomScreen() {
         isHost={room.host_id === userId}
         onAction={act}
         onLeave={leave}
+        emotes={emotes}
+        onEmote={sendEmote}
       />
     );
   } else {

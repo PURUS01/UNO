@@ -1,8 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeOut, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/avatar';
+import { EmoteFigure } from '@/components/emote-figure';
 import { TurnTimer } from '@/components/table/turn-timer';
+import { emoteInfo, type Emote } from '@/constants/emotes';
 import { Colors, Fonts } from '@/constants/theme';
 
 export type SeatPlayer = {
@@ -13,6 +15,8 @@ export type SeatPlayer = {
   offline?: boolean;
   /** Short speech bubble, e.g. "Last card!". */
   bubble?: string;
+  /** Emote the player just sent. `key` changes with every emote. */
+  emote?: { id: Emote; key: number };
 };
 
 type Props = {
@@ -24,11 +28,26 @@ type Props = {
   skipped: boolean;
   turnTotalMs: number;
   turnEndsAt: number | null;
+  /** Which side of the avatar emotes pop out on. */
+  emoteSide?: 'left' | 'right';
   onPress?: () => void;
 };
 
-export function PlayerSeat({ player, size, isYou, isTurn, isNext, skipped, turnTotalMs, turnEndsAt, onPress }: Props) {
+export function PlayerSeat({
+  player,
+  size,
+  isYou,
+  isTurn,
+  isNext,
+  skipped,
+  turnTotalMs,
+  turnEndsAt,
+  emoteSide = 'right',
+  onPress,
+}: Props) {
   const ring = size + 14;
+  const emoteH = Math.max(72, size * 1.6);
+
   const last = player.cardCount === 1;
 
   return (
@@ -57,6 +76,22 @@ export function PlayerSeat({ player, size, isYou, isTurn, isNext, skipped, turnT
         ) : null}
 
         {isNext && !isTurn && <View style={styles.nextDot} />}
+
+        {player.emote ? (
+          <Animated.View
+            key={player.emote.key}
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(250)}
+            pointerEvents="none"
+            accessibilityLabel={`${isYou ? 'You' : player.name}: ${emoteInfo(player.emote.id)?.name ?? 'emote'}`}
+            style={[
+              styles.emote,
+              { top: (ring - emoteH) / 2 - size * 0.15 },
+              emoteSide === 'right' ? { left: ring - 6 } : { right: ring - 6 },
+            ]}>
+            <EmoteFigure emote={player.emote.id} size={emoteH} />
+          </Animated.View>
+        ) : null}
 
         {skipped && (
           <Animated.View entering={ZoomIn.springify()} exiting={FadeOut} style={styles.skip}>
@@ -142,6 +177,13 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.5)',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 4,
+  },
+  /** Emote: the character acting it out, standing beside the avatar. No box around it. */
+  emote: {
+    position: 'absolute',
+    zIndex: 6,
+    alignItems: 'center',
+    filter: 'drop-shadow(0px 3px 6px rgba(0,0,0,0.6))',
   },
   /** One card left: a red ring and badge so everyone can see who is about to win. */
   unoRing: {

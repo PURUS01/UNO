@@ -5,11 +5,13 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ColorPicker } from '@/components/game/color-picker';
+import { EmoteWheel } from '@/components/game/emote-wheel';
 import { GameModal } from '@/components/game/game-modal';
 import { Hand } from '@/components/game/hand';
 import { PrimaryButton } from '@/components/primary-button';
 import type { SeatPlayer } from '@/components/table/player-seat';
 import { RoundTable } from '@/components/table/round-table';
+import type { Emote } from '@/constants/emotes';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { dealAnimationMs, dealSpritesPerSeat } from '@/game/deck';
 import { canPutDown, cardLabel, isPowerCard, sameKind, stackHint as stackHintFor } from '@/game/rules';
@@ -17,7 +19,7 @@ import { nextSeat, relativeSeat } from '@/game/seating';
 import { COLORS, type Card, type Color } from '@/game/types';
 import type { GameAction, HandRow } from '@/lib/online';
 import { announceUno } from '@/lib/sounds';
-import type { LiveGame } from '@/lib/use-room';
+import type { LiveGame, ShownEmote } from '@/lib/use-room';
 
 const TURN_MS = 30000;
 const BUBBLE_MS = 1700;
@@ -37,9 +39,14 @@ type Props = {
   isHost: boolean;
   onAction: (action: GameAction) => Promise<void>;
   onLeave: () => void;
+  /** Emotes showing right now, by player id. */
+  emotes?: Record<string, ShownEmote>;
+  /** Sends an emote; false while on cooldown. Without it there is no emote button. */
+  onEmote?: (id: Emote) => boolean;
 };
 
-export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Props) {
+export function GameView({ game, hand, userId, isHost, onAction, onLeave, emotes, onEmote }: Props) {
+  const [emoteTray, setEmoteTray] = useState(false);
   const s = game.row.state;
   const [picking, setPicking] = useState<Card | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -183,14 +190,15 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
     return () => clearTimeout(t);
   }, [error]);
 
-  /* ---------- Android back button asks before leaving ---------- */
+  /* ---------- Android back button closes the emote wheel, else asks before leaving ---------- */
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setLeaving(true);
+      if (emoteTray) setEmoteTray(false);
+      else setLeaving(true);
       return true;
     });
     return () => sub.remove();
-  }, []);
+  }, [emoteTray]);
 
   /* ---------- what the last action should show on the table ---------- */
   const bubbles: Record<number, string> = {};
@@ -300,6 +308,7 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
     cardCount: p.cardCount,
     offline: p.isBot,
     bubble: bubbles[i],
+    emote: emotes?.[p.id],
   }));
   const current = s.players[s.turn];
   let status: string;
@@ -360,12 +369,24 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
           <Text style={styles.round}>{s.players.length} players</Text>
           {upNext ? <Text style={styles.next}>Next: {upNext.id === userId ? 'you' : upNext.name}</Text> : null}
         </View>
+        {onEmote ? (
+          <Pressable
+            onPress={() => setEmoteTray((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel="Send an emote"
+            accessibilityState={{ expanded: emoteTray }}
+            hitSlop={6}
+            style={({ pressed }) => [styles.iconBtn, (pressed || emoteTray) && styles.iconBtnPressed]}>
+            <Text style={styles.emoteBtnText}>😊</Text>
+          </Pressable>
+        ) : null}
         <View style={[styles.scorePill, myCards === 1 && styles.unoPill]}>
           <Text style={[styles.scoreText, myCards === 1 && styles.unoPillText]}>
             {myCards === 1 ? 'UNO!' : myCards}
             {myCards === 1 ? null : <Text style={styles.scoreOf}> cards</Text>}
           </Text>
         </View>
+
       </View>
 
       <View style={styles.table}>
@@ -444,6 +465,18 @@ export function GameView({ game, hand, userId, isHost, onAction, onLeave }: Prop
       <View style={styles.hand}>
         <Hand cards={dealing ? [] : cards} selectable={selectable} selected={selected} myTurn={myTurn} onTap={onTapCard} />
       </View>
+
+      {onEmote && emoteTray ? (
+        <EmoteWheel
+          onClose={() => setEmoteTray(false)}
+          onPick={(id) => {
+            // The wheel stays open, so several emotes can be sent in a row.
+            const sent = onEmote(id);
+            if (sent && Platform.OS !== 'web') Haptics.selectionAsync();
+            return sent;
+          }}
+        />
+      ) : null}
 
       <ColorPicker visible={picking !== null} onPick={onPickColor} onCancel={() => setPicking(null)} />
       {/* After Wild Shuffle Hands: pick the color with the new cards in view. */}
@@ -586,6 +619,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.line,
+  },
+  emoteBtnText: {
+    fontSize: 20,
+    lineHeight: 24,
   },
   iconBtnPressed: {
     backgroundColor: Colors.surfaceStrong,

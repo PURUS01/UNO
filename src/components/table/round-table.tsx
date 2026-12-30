@@ -207,6 +207,8 @@ export function RoundTable({
                   skipped={p.seat === skippedSeat}
                   turnTotalMs={turnTotalMs}
                   turnEndsAt={turnEndsAt}
+                  // Emotes pop out toward the middle of the screen, so they stay on it.
+                  emoteSide={pt.x > oval.cx + 1 ? 'left' : 'right'}
                   onPress={() => onSeatPress?.(p.seat)}
                 />
               </View>
